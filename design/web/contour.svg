@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1200" fill="none">
+  <!-- Independently drawn broad contours: no external imagery or animation. -->
+  <defs>
+    <linearGradient id="a" x1="80" y1="80" x2="1320" y2="1040" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#71b9b1"/><stop offset=".48" stop-color="#9eafcf"/><stop offset="1" stop-color="#dbb89f"/>
+    </linearGradient>
+    <linearGradient id="b" x1="900" y1="0" x2="1100" y2="1000" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#cdeae3"/><stop offset="1" stop-color="#397e8a"/>
+    </linearGradient>
+  </defs>
+  <path d="M-180 1240C170 1000 120 740 480 615C820 495 720 250 1160 80C1370-5 1490-40 1780-60" stroke="url(#a)" stroke-width="350" opacity=".62"/>
+  <path d="M-250 1180C120 940 170 675 535 565C890 460 820 210 1240 45C1460-40 1590-40 1750-110" stroke="#f5fbf9" stroke-width="26" opacity=".6"/>
+  <path d="M-160 1300C210 1050 210 805 540 685C900 560 810 315 1280 130C1470 55 1600 30 1780 10" stroke="#4c858e" stroke-width="3" opacity=".35"/>
+  <path d="M-100 1370C250 1120 300 875 620 755C980 630 890 385 1360 200C1550 125 1680 100 1860 80" stroke="#4c858e" stroke-width="2" opacity=".3"/>
+  <path d="M1450-120C1230 240 1440 440 1210 690C1060 860 1230 1070 1600 1230" stroke="url(#b)" stroke-width="230" opacity=".5"/>
+  <path d="M1530-100C1300 270 1520 460 1280 730C1125 910 1330 1130 1700 1270" stroke="#f2faf8" stroke-width="4" opacity=".7"/>
+</svg>

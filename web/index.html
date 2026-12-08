@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="zh-CN" data-theme="light" data-pinn-app="v3-m3">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>OpenWrt · PINN — MU5250</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./assets/m0/materials.css">
+  <link rel="stylesheet" href="./assets/m0/overview.css">
+  <link rel="stylesheet" href="./assets/m0/products.css">
+  <link rel="stylesheet" href="./assets/design-web/material.css">
+  <link rel="stylesheet" href="./assets/design-web/components.css">
+  <link rel="stylesheet" href="./assets/design-web/topology.css">
+  <link rel="stylesheet" href="./assets/design-web/tasks.css">
+  <link rel="stylesheet" href="./assets/design-web/forms.css">
+  <link rel="stylesheet" href="./src/shell.css">
+  <script src="./assets/design-web/topology.js" defer></script>
+  <script src="./assets/m0/radio.js" defer></script>
+  <script src="./assets/design-web/icons.js" defer></script>
+  <script src="./assets/design-web/i18n-text.js" defer></script>
+  <script src="./assets/m0/catalog.js" defer></script>
+  <script src="./assets/m0/task-model.js" defer></script>
+  <script src="./assets/m0/interaction.js" defer></script>
+  <script src="./assets/m0/v3-views.js" defer></script>
+  <script src="./assets/m0/products.js" defer></script>
+  <script src="./src/api.js" defer></script>
+  <script src="./src/audio-vonr.js" defer></script>
+  <script src="./src/luci-sandbox.js" defer></script>
+  <script src="./src/v3-pages-advanced.js" defer></script>
+  <script src="./src/v3-pages-system.js" defer></script>
+  <script src="./src/v3-bridge.js" defer></script>
+  <script src="./src/app.js" defer></script>
+</head>
+<body class="focus-preview">
+  <a class="skip-link" href="#main">跳到主内容</a>
+  <div id="preview" class="preview" tabindex="-1" data-material="A" data-theme="light" data-background="contour">
+    <div class="scene-background" aria-hidden="true"></div>
+    <div class="scene-grain" aria-hidden="true"></div>
+    <div id="app-shell" class="app-shell">
+      <aside class="sidebar glass optic" aria-label="主导航" tabindex="0">
+        <a class="brand" href="#overview" data-route="overview"><span class="brand-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.15" stroke-linecap="round"><path d="M5.6 15.8a9 9 0 1 1 12.8 0"/><path d="M8.5 13.3a5 5 0 1 1 7 0"/><circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none"/><path d="M12 13.8V20"/></svg></span><span class="brand-copy"><span class="brand-row"><span class="brand-word">OpenWrt</span><span class="brand-tag">PINN</span></span><span class="brand-sub">MU5250 · 25.12 · SDX75</span></span></a>
+        <nav id="product-navigation" aria-label="功能导航"></nav>
+        <div class="sidebar-bottom"><span class="device-dot" id="sidebar-device-dot"></span><div><strong>ZTE U60 Pro</strong><span id="sidebar-slot-badge">25.12.6</span></div><button type="button" class="icon-button sidebar-signout" data-signout aria-label="退出登录"><span data-icon="logout"></span></button></div>
+      </aside>
+      <div class="workspace">
+        <header class="app-topbar glass optic">
+          <button type="button" class="icon-button menu-toggle" data-open="menu" aria-label="打开主菜单"><span data-icon="menu"></span></button>
+          <div class="breadcrumb"><span class="device-model">OpenWrt <small id="topbar-fw-version">MU5250 · 25.12.6</small></span><h1 class="page-location" id="breadcrumb-page">概览</h1></div>
+          <div class="topbar-actions"><span class="connection-pill" id="connection-pill"><i></i>检测连接中…</span><button type="button" class="search-button" data-open="search" aria-label="搜索页面与终端"><span data-icon="search"></span><span class="search-label">搜索</span><kbd class="search-key" data-key="⌘ K" aria-hidden="true"></kbd></button><button type="button" class="icon-button" data-theme-toggle aria-label="切换到深色"><span data-icon="moon"></span></button><button type="button" class="icon-button locale-toggle" data-locale-toggle aria-label="EN · Switch to English" lang="en">EN</button></div>
+        </header>
+        <div id="conn-bar" class="conn-bar glass" role="region" aria-label="设备连接" hidden>
+          <span class="conn-spinner" aria-hidden="true"></span><span id="conn-text"></span>
+        </div>
+        <p class="sr-only" id="conn-live" aria-live="polite"></p>
+        <main id="main" tabindex="-1"></main>
+        <footer class="app-footer"><span id="footer-slot-info">OpenWrt · PINN v3 · MU5250 (SDX75)</span><span id="footer-rev-info"></span></footer>
+      </div>
+    </div>
+    <div id="toast" class="toast glass" role="status" hidden></div>
+    <dialog id="overlay" class="overlay glass" aria-labelledby="dialog-title"></dialog>
+    <dialog id="confirm-dialog" class="overlay glass confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body"></dialog>
+    <dialog id="auth-dialog" class="overlay glass auth-dialog" aria-labelledby="auth-dialog-title"></dialog>
+    <svg id="optical-defs" width="0" height="0" aria-hidden="true"><defs></defs></svg>
+  </div>
+</body>
+</html>

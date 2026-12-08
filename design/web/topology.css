@@ -1,0 +1,22 @@
+/* Shared topology geometry: symbols, labels and connections use one coordinate space. */
+.topology{position:relative;height:328px;margin:0 16px;isolation:isolate}
+.topology .topology-node{position:absolute;left:50%;transform:translate(-50%,-50%);display:flex;align-items:center;flex-direction:column;justify-content:center;gap:6px;min-width:76px;max-width:100%;background:transparent;border:0;color:var(--ink,var(--text));padding:4px;text-align:center;line-height:1.5}
+.topology-node.upstream{top:15%}.topology-node.router{top:49%}
+.topology-node strong{font-size:10px;font-weight:550;max-width:100%;overflow-wrap:anywhere}
+.topology-node small{font-size:9px;color:var(--muted)}
+.topology .node-symbol{display:grid;place-items:center;flex:none;box-sizing:border-box;width:45px;height:45px;border:1px solid var(--edge);outline:1px solid var(--line);border-radius:15px;background:rgba(var(--surface-rgb),.6);color:var(--accent);box-shadow:0 6px 16px -10px #1a455c77,inset 0 1px 1px #fff7}
+.topology .node-symbol svg{width:22px;height:22px}
+.topology .router .node-symbol{width:58px;height:58px;border-radius:19px;background:linear-gradient(145deg,var(--accent-fill,var(--accent)),#217b87);box-shadow:0 0 0 6px #3ba8af15,0 7px 20px -10px #15566f77}
+.topology .router .node-symbol svg{color:#fff;width:27px;height:27px}
+.topology-branches{position:absolute;top:84%;left:0;right:0;transform:translateY(-50%);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start}
+.topology .topology-branches>.topology-node{position:static;transform:none;min-width:0;width:100%}
+.topology[data-wrap=true]{height:460px}.topology[data-wrap=true]>.upstream{top:12%}.topology[data-wrap=true]>.router{top:36%}
+.topology[data-wrap=true]>.topology-branches{top:56%;transform:none;grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px 0}
+.topology .connections{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1;overflow:visible}
+.topology .connections path{fill:none;stroke:var(--accent);stroke-width:1.5;opacity:.6;vector-effect:non-scaling-stroke}
+.topology .connections path.secondary{stroke:#6279a9}
+.topology .connections path.wired{stroke:var(--muted);stroke-dasharray:4 3}
+.topology-caption{display:flex;justify-content:space-between;gap:12px;padding:0 16px 14px;font-size:10px;color:var(--muted)}
+.topology-empty{position:absolute;top:80%;width:100%;text-align:center;font-size:11px;color:var(--muted)}
+@container(max-width:580px){.topology{height:320px;margin:0 8px}}
+@media(forced-colors:active){.topology .node-symbol{background:Canvas!important;color:CanvasText!important;border-color:CanvasText;box-shadow:none}.topology .router .node-symbol svg{color:CanvasText}.topology .connections path{stroke:CanvasText}}

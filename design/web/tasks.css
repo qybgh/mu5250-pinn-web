@@ -1,0 +1,97 @@
+/* Task primitives shared by the prototype and Rust-rendered task pages. */
+.task-heading{display:flex;align-items:start;justify-content:space-between;gap:16px;margin:0 0 16px;min-width:0}
+.task-heading>div{min-width:0}.task-heading :is(h1,h2){font-size:26px;margin:0;line-height:1.25}.task-heading p{margin:9px 0 0;font-size:14px;color:var(--muted);line-height:1.7;max-width:680px;overflow-wrap:anywhere}
+.task-content{padding:20px;min-width:0}.task-field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.task-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:0}
+.task-metrics>div{background:var(--soft);padding:14px 16px;border:1px solid var(--line);border-radius:13px;min-width:0}
+.task-metrics dt{font-size:var(--type-hint);color:var(--muted)}.task-metrics dd{font-size:var(--type-metric-card);font-weight:var(--weight-semibold);line-height:1.25;margin:8px 0 0;overflow-wrap:anywhere}.task-metrics small{font-size:var(--type-hint);font-weight:400}
+.section-navigation{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);margin:0 0 16px;padding:0 0 8px}
+.task-navigation-row{display:flex;align-items:center;gap:8px;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+.task-navigation-row>.section-navigation{flex:1;min-width:0;margin:0;padding:0;border:0}
+.task-navigation-row>.icon-button{flex:none}
+.section-link{min-width:44px;display:inline-flex;align-items:center;border:0;border-radius:9px;background:transparent;color:var(--muted);min-height:44px;padding:8px 14px;font-size:var(--type-body);text-decoration:none}
+.section-link[aria-current]{background:var(--accent-fill,var(--accent));color:var(--on-accent);font-weight:600}
+.task-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr);gap:var(--space-md,16px);align-items:start}
+.task-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-md,16px);min-width:0}.task-layout>.panel,.task-stack>.panel{grid-column:auto;margin:0}
+.pinn-shell .task-surface{padding:0;overflow:hidden}.task-surface>.panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line)}
+.task-surface>.panel-header h2{margin:0;line-height:1.5}.task-surface>.panel-header>form{margin:0}
+.task-surface>.panel-header button{display:inline-flex;align-items:center;gap:8px;min-width:44px;min-height:44px}.task-surface>.panel-header .nav-icon{width:16px;height:16px}
+.task-surface>[data-query-result]{margin:0;padding:20px;max-height:none;overflow:visible}
+.task-surface>.query-tools{padding:0 20px;margin:14px 0 0}.task-surface>.query-status:not(.sr-only){margin:12px 20px 0}
+.task-facts{display:grid;gap:0;margin:0;min-width:0}.task-facts>div{display:grid;grid-template-columns:minmax(90px,1fr) minmax(0,1.7fr);gap:16px;padding:12px 0;border-bottom:1px solid var(--line-soft);min-width:0}
+.task-facts>div:last-child{border:0}.task-facts dt{font-size:var(--type-hint);color:var(--muted)}.task-facts dd{margin:0;min-width:0;font-size:var(--type-body);overflow-wrap:anywhere}
+.task-note{font-size:var(--type-hint);line-height:1.7;color:var(--muted);margin:12px 0 0}
+.task-surface .action-form{display:block;margin:0;padding:20px;border-top:1px solid var(--line);min-width:0}
+.action-form+.action-form{margin-top:16px}.action-form>strong{display:block;font-size:var(--type-body)}.action-form>p{font-size:var(--type-hint);line-height:1.7;margin:8px 0 16px!important;overflow-wrap:anywhere}
+.action-form .task-field-grid{margin:16px 0}.action-form .task-field-grid>label{display:flex;flex-direction:column;align-items:stretch;gap:8px;min-width:0;font-size:var(--type-body);color:var(--muted)}
+.action-form .task-field-grid :is(input,select){width:100%;min-width:0;min-height:44px;font-size:var(--type-body);color:var(--text)}
+
+
+
+
+
+
+
+@container(max-width:580px){.task-heading :is(h1,h2){font-size:23px}.task-content{padding:16px}.task-field-grid{grid-template-columns:minmax(0,1fr);gap:14px}.task-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.task-metrics dd{font-size:var(--font-18)}.task-layout{grid-template-columns:minmax(0,1fr)}.task-surface>.panel-header{padding:12px 16px}.task-surface>[data-query-result]{padding:16px}.task-surface .action-form{padding:16px}.section-link{padding:9px 12px}}
+
+.task-surface>.query-tools:not(:has(input:not([type=hidden]),select,button)){display:none}.task-heading h2{font-weight:650}.task-surface>.panel-header a{min-width:44px;justify-content:center;display:inline-flex;align-items:center;min-height:44px;font-size:14px}.task-surface>.muted{font-size:12px;margin:16px 20px;overflow-wrap:anywhere}.read-panel button[aria-disabled=true]{opacity:.65}
+
+.task-metrics:has(>div:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}.action-form .task-field-grid:has(>label:only-child){grid-template-columns:minmax(0,1fr)}.task-facts [data-live-format],.task-metrics [data-live-format]{font:inherit;letter-spacing:normal}
+
+@container(max-width:580px){.task-heading{margin-bottom:10px}.task-heading p{margin-top:6px}.section-link{padding:8px 11px;font-size:12px}}
+
+.task-context{border:1px solid var(--line);border-radius:15px;padding:14px 18px;margin-bottom:16px;background:var(--inset-surface)}
+.context-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}.context-stats>div{min-width:0}
+.context-stats dt{font-size:var(--type-hint);color:var(--muted);line-height:1.5}.context-stats dd{font-size:var(--font-15);font-weight:600;margin:6px 0 0;line-height:1.5;overflow-wrap:anywhere}
+.task-context>p{font-size:var(--type-hint);color:var(--muted);line-height:1.7;margin:10px 0 0;overflow-wrap:anywhere}.task-context dl:empty+p{margin:0}
+.context-stats [data-live-format]{font:inherit;letter-spacing:normal}
+.readonly-grid{margin:0}.readonly-grid dt{font-size:var(--type-body);margin-bottom:8px}.readonly-grid dd{margin:0;min-width:0;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:var(--type-body);background:var(--soft);overflow-wrap:anywhere}.readonly-grid [data-live-format]{font:inherit}
+.task-read-footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding-top:16px;margin-top:18px;border-top:1px solid var(--line)}.task-read-footer p{flex:1;font-size:12px;color:var(--muted);line-height:1.7;margin:0;min-width:180px}
+@container(max-width:900px){.context-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container(max-width:580px){.task-context{padding:12px}.context-stats{gap:12px}.context-stats dd{font-size:14px}}
+
+.task-heading p,.section-link:not([aria-current]){color:var(--ink,var(--text))}
+
+/* Record filtering uses the same primitive as the target prototype. */
+.task-list-tools{display:flex;gap:12px;align-items:end;margin-bottom:14px}.task-list-tools label{display:grid;gap:6px;flex:1;font-size:12px;color:var(--muted)}
+.task-list-tools input,.task-list-tools select{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:rgba(var(--surface-rgb),.6);color:var(--text);font:inherit;font-size:var(--type-body)}
+@container(max-width:580px){.task-list-tools{align-items:stretch;flex-direction:column}}
+
+/* Client task page: list, pagination and the selected client's inline form. */
+.clients-task .client-reader{margin:0}.clients-task .client-reader>[data-query-result]{padding:0;margin:0;max-height:none;overflow:visible}.client-reader .query-status:not(.sr-only){margin:12px 0}
+.client-task-list{display:grid;gap:0}.client-task-row{display:flex;gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}.client-task-row>div{flex:1;min-width:0}.client-task-row strong,.client-task-row p{overflow-wrap:anywhere}.client-task-row p{font-size:var(--type-hint);color:var(--muted);line-height:1.6;margin:6px 0 0}.client-task-row button{flex:none}.client-task-row [aria-pressed=true]{border-color:var(--accent);color:var(--text)}
+.client-pagination{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:14px 0;font-size:var(--type-hint)}.client-editor{margin-top:18px;scroll-margin:16px}.client-editor>h2,.client-editor .panel-head h2{font-size:var(--type-card-title)}.client-editor>p{overflow-wrap:anywhere}.client-editor .panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.client-observation{margin-top:18px}.client-observation summary{min-height:44px;cursor:pointer}.client-observation .kv{margin-top:12px}
+.client-task-row[hidden],.client-editor[hidden]{display:none}
+
+.performance-task>.panel{margin-bottom:16px!important}.performance-task .task-metrics{margin-top:16px}.performance-secondary{margin:16px 0}.performance-secondary>summary{min-height:44px;cursor:pointer}.performance-secondary>.grid{margin-top:12px}.pinn-shell .performance-secondary .panel{padding:20px}
+
+.pinn-shell .performance-task [data-trends]>.panel{padding:20px}@container(max-width:580px){.pinn-shell .performance-task [data-trends]>.panel{padding:16px}}
+
+.prototype-task .task-field>textarea{display:block;width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:var(--type-body);color:var(--text);background:rgba(var(--surface-rgb),.6)}.prototype-task .task-field>textarea{resize:vertical}.device-task #power>h2,.sms-task h2{font-size:var(--type-card-title)}.pinn-shell .device-task [data-trends]>.panel{padding:20px}[data-local-row][hidden]{display:none}
+
+.usage-ranges{display:flex;flex-wrap:wrap;gap:8px}.usage-ranges [aria-pressed=true]{border-color:var(--accent);color:var(--text)}.usage-bars{display:flex;gap:6px;align-items:stretch;min-height:160px;overflow:auto;margin:16px 0}.usage-bars>div{display:flex;flex-direction:column;justify-content:flex-end;min-width:64px;flex:1;height:160px}.usage-bars svg{display:block;width:100%;height:130px;flex:none;color:var(--accent)}.usage-bars time{display:block;font-size:12px;padding-top:8px;white-space:nowrap}
+
+.usage-offset{display:block;white-space:nowrap;color:var(--muted);font-size:12px}
+/* File task status sits on the shared backdrop, outside the content panel. */
+.files-task [data-files-status]{color:var(--text)}
+
+/* Files uses its own prototype table density inside the shared task material. */
+.files-task .task-rows{margin-bottom:14px}
+.files-task [data-file-row]{gap:14px;min-height:68px;border-bottom-color:var(--line)}
+.files-task [data-file-row] strong{font-size:14px}
+.files-task [data-file-row] p{font-size:12px;line-height:1.7;margin:5px 0 0;overflow-wrap:anywhere}
+.files-task [data-files-pagination]{gap:8px}
+
+.automation-task .task-rows{margin-bottom:14px}
+.automation-task [data-schedule-row]{gap:14px;min-height:68px;border-bottom-color:var(--line)}
+.automation-task [data-schedule-row] strong{font-size:14px}
+.automation-task [data-schedule-row] p{font-size:12px;line-height:1.7;margin:5px 0 0;overflow-wrap:anywhere}
+.automation-task [data-schedule-pagination]{gap:8px}
+
+/* Saved mappings keep the prototype list density and in-page disclosure. */
+.mapping-row{border-bottom:1px solid var(--line);min-width:0}.mapping-row>summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:68px;padding:12px 0;cursor:pointer;list-style:none}.mapping-row>summary::-webkit-details-marker{display:none}.mapping-row>summary>span:first-child{min-width:0;overflow-wrap:anywhere}.mapping-row strong{font-size:14px}.mapping-description{display:block;font-size:12px;color:var(--muted);line-height:1.7;margin:5px 0 0}.mapping-toggle{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:11px;font-size:14px;flex:none}.mapping-row .mapping-less,.mapping-row[open] .mapping-more{display:none}.mapping-row[open] .mapping-less{display:inline}.mapping-row>.task-facts{margin:0 0 16px}
+
+.client-reader > .panel-header {margin-bottom:12px}
+.pinn-shell .prototype-task .task-stack > .task-form-footer {margin-block:0}
+
+.prototype-task .task-field>output{display:block;padding:10px 0;font-size:var(--type-body);color:var(--text);overflow-wrap:anywhere}

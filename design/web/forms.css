@@ -1,0 +1,281 @@
+/* 表单页布局与生产 SSR 适配。基础控件定义在 design/web/components.css（2026-11-27 收口）。 */
+.page-heading{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:24px;min-width:0}
+.page-heading h1{font-size:29px;letter-spacing:-.6px;margin:0;font-weight:650;line-height:1.2}
+.page-heading .subtitle{margin:10px 0 0;color:var(--muted);font-size:14px;line-height:1.6;overflow-wrap:anywhere}
+.heading-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
+.wifi-layout{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(220px,1fr);gap:16px;min-width:0}
+.wifi-form fieldset{border:0;margin:0;padding:20px;min-width:0}
+.form-row{display:grid;grid-template-columns:130px minmax(0,1fr);align-items:start;gap:16px;padding:18px 0;border-bottom:1px solid var(--line)}
+.form-row:last-child{border-bottom:0}
+.field-label{font-size:var(--type-body);display:flex;align-items:center;gap:3px;min-height:44px}
+.form-field{min-width:0}
+.form-field input[type=text],.form-field select{width:100%;min-width:0;min-height:44px;background:rgba(var(--surface-rgb),.48);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:var(--type-body)}
+.form-field input::placeholder{color:var(--muted);opacity:1}
+.form-field p{font-size:var(--type-hint);color:var(--muted);line-height:1.7;margin:7px 0 0;overflow-wrap:anywhere}
+.current-value{font-size:var(--type-body);color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap;overflow-wrap:anywhere}
+.switch-label{display:inline-flex;align-items:center;gap:10px;font-size:var(--type-body);min-height:44px;cursor:pointer}
+.switch-label input{appearance:none;display:inline-block;min-height:28px;width:48px;height:28px;border:1px solid var(--line);border-radius:var(--radius-9);background:var(--switch-off);position:relative;cursor:pointer;margin:0;transition:background var(--motion-switch_ms)}
+.switch-label input::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;background:#fff;border-radius:50%;box-shadow:var(--shadow-thumb);transition:transform var(--motion-switch_ms)}
+.switch-label input:checked{background:var(--accent-fill)}
+.switch-label input:checked::after{transform:translateX(20px)}
+/* .segmented 基础定义由 design/web/components.css 唯一提供（2026-11-27 收口）。 */
+.advanced{margin:16px 20px 0;border-top:1px solid var(--line)}
+.advanced summary{cursor:pointer;padding:17px 0;font-size:var(--type-body);min-height:48px}
+.advanced .form-row{padding-top:7px}
+.form-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:20px;border-top:1px solid var(--line);margin-top:16px}
+.form-footer p{font-size:var(--type-hint);color:var(--muted);margin:0;line-height:1.6;overflow-wrap:anywhere}
+.hint-body{padding:20px;font-size:var(--type-body);line-height:1.85;color:var(--muted);overflow-wrap:anywhere}
+.hint-body p{margin:0 0 15px}
+.hint-body p:last-child{margin:0}
+.mini-radio{margin:0 20px;padding:17px 0;display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;border-bottom:1px solid var(--line);font-size:var(--type-body);min-width:0}
+.mini-radio:last-child{border:0}
+.mini-radio small{color:var(--muted);display:block;margin-top:7px;font-size:12px;overflow-wrap:anywhere}
+@media(forced-colors:active){.button{display:none}}
+@container(max-width:1100px){.wifi-layout{grid-template-columns:minmax(0,1.35fr) minmax(190px,1fr);gap:16px}
+.panel-header{padding-left:16px;padding-right:16px}
+.form-row{grid-template-columns:105px minmax(0,1fr);gap:10px}}
+@container(max-width:900px){.wifi-layout{grid-template-columns:minmax(0,1.55fr) minmax(210px,1fr)}
+.page-heading h1{font-size:26px}
+.heading-tools .pill{display:none}}
+@container(max-width:580px){.page-heading{margin-bottom:20px;gap:8px}
+.page-heading h1{font-size:25px}
+.page-heading .subtitle{max-width:235px}
+.heading-tools .button{padding:9px;font-size:14px}
+.heading-tools .button .icon{display:none}
+.wifi-layout{display:block}
+.panel-header{padding:16px}
+.panel-header h2{font-size:var(--type-card-title)}
+.wifi-form fieldset{padding:6px 16px 16px}
+.form-row{grid-template-columns:1fr;gap:4px;padding:13px 0}
+.field-label{min-height:32px}
+.form-footer{padding:16px;align-items:start;flex-direction:column}
+.form-footer .button{width:100%}
+.advanced{margin-left:16px;margin-right:16px}
+.wifi-side{margin-top:16px}}
+.form-field select{appearance:none;-webkit-appearance:none;height:44px;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);background-position:calc(100% - 14px) 20px,calc(100% - 10px) 20px;background-size:4px 4px;background-repeat:no-repeat}
+/* Production adapters for SSR wrappers and associated form controls. */
+.prototype-task{--ink:var(--text);--accent-fill:var(--accent)}
+.pinn-shell .prototype-task{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-md);min-width:0}
+.pinn-shell :is(.prototype-task,.task-stack)>:is(.task-context,.task-details,.section-navigation,.task-navigation-row){margin-block:0}
+.pinn-shell .prototype-task :is(.wifi-layout,.wifi-side,.grid){gap:var(--space-md)}
+.pinn-shell .prototype-task .wifi-side{margin:0}
+@container(max-width:580px){
+  .pinn-shell .prototype-task :is(.wifi-layout,.grid){display:grid;grid-template-columns:minmax(0,1fr)}
+}
+.pinn-shell .prototype-task .panel{grid-column:auto;margin:0;border-radius:20px}
+.pinn-shell .prototype-task .panel:not(.task-content):not(dialog){padding:0}
+.prototype-task .panel-header h2{margin:0}.prototype-task .panel-header{min-height:64px}
+.prototype-task .button,.prototype-task .text-button{min-width:44px}.prototype-task .button .nav-icon{width:16px;height:16px}
+.prototype-task .task-transport,.prototype-task #wifi-query{display:none}
+.prototype-task .task-field-grid{margin:18px 0 0}
+.prototype-task .task-field>label{display:block;font-size:var(--type-body);margin:0 0 8px;overflow-wrap:anywhere}
+.prototype-task .task-field>input,.prototype-task .task-field>select{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font-size:var(--type-body);background:rgba(var(--surface-rgb),.6);color:var(--text)}
+.prototype-task .task-field .switch-label{display:inline-flex;margin:0}
+.prototype-task .switch-label input{min-height:28px;height:28px;width:48px;flex:none}
+.prototype-task .task-form-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:24px;border-top:1px solid var(--line);padding-top:16px}.prototype-task .task-form-footer>p{font-size:12px;color:var(--muted);margin:0;max-width:50%;overflow-wrap:anywhere}.task-footer-actions{display:flex;gap:8px;flex-wrap:wrap;min-width:0}
+.prototype-task .related-tasks{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 16px;min-height:44px;align-items:center}.related-tasks a{min-height:44px;display:inline-flex;align-items:center}.related-tasks [aria-current]{color:var(--text);font-weight:650}
+.prototype-task .wifi-reader{margin:0}.prototype-task .wifi-reader [data-query-result]{margin:0;padding:0;max-height:none;overflow:visible;min-height:0}
+.prototype-task .wifi-reader>form{margin:0}.prototype-task .wifi-reader>[data-query-status]{margin:0 0 12px}
+.prototype-task .wifi-form fieldset{margin:0;min-width:0}.prototype-task .wifi-module-row .task-field>label:not(.switch-label){display:none}.prototype-task .wifi-module-row .field-label{display:flex}
+.prototype-task .form-field input:disabled,.prototype-task .form-field select:disabled{opacity:1;color:var(--muted);cursor:default}
+.prototype-task .field-note{color:var(--muted);line-height:1.6}.prototype-task .segmented button{min-width:70px}
+.prototype-task .wifi-side{display:grid;align-content:start}.prototype-task .hint-body .text-button{min-height:44px;display:inline-flex;align-items:center}
+.prototype-task .section-link:not([aria-current]){color:var(--text)}
+.prototype-task .wifi-reader>[data-query-result]>div>p[role=status]:not(:empty){font-size:12px;margin:8px 0}
+@container(max-width:580px){.prototype-task .task-form-footer{flex-direction:column;align-items:stretch}.prototype-task .task-form-footer>p{max-width:none}.task-footer-actions{flex-direction:column}}
+
+.prototype-task .button{width:auto}.prototype-task .traffic-task>h2,.prototype-task.traffic-task #quota>h2{font-size:var(--type-card-title);margin-bottom:18px}.prototype-task :is(p,[data-form-status],[data-query-status],[data-write-status]):empty{display:none}.prototype-task [data-form-status]{font-size:var(--type-hint);color:var(--muted);line-height:1.6}
+@container(max-width:580px){.prototype-task .form-footer .button{width:100%}}
+
+
+.field-note{font-size:var(--type-hint);color:var(--muted);line-height:1.6;min-height:18px;margin:6px 0 0;overflow-wrap:anywhere}
+.prototype-task .wifi-module-row .field-note:empty{display:none}
+
+.prototype-task .form-field output{display:block;min-width:0;padding:10px 0;font-size:var(--type-body);color:var(--text);overflow-wrap:anywhere}
+
+.prototype-task .related-tasks a{color:var(--text)}.prototype-task .related-tasks a:not([aria-current]){text-decoration:underline;text-underline-offset:3px}
+
+.confirmation-string{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.task-dialog {
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 2rem));
+  max-width: 30rem;
+  margin: auto;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--text);
+  background: rgb(var(--surface-rgb));
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+.task-dialog::backdrop { background: rgb(0 0 0 / .42); }
+.task-dialog h2 { margin: 0 0 .75rem; font-size: var(--type-card-title); }
+.task-dialog .dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+.task-dialog button { min-height: 44px; }
+.task-dialog .dialog-actions > .button {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 5.5rem;
+  white-space: nowrap;
+}
+
+.pinn-shell dialog.task-dialog[open] {
+  padding: 1.25rem;
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  height: fit-content;
+  max-height: calc(100dvh - 2rem);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.task-dialog [data-change-list] {
+  display: grid;
+  gap: .5rem;
+  margin: .75rem 0;
+  padding-inline-start: 1.25rem;
+  overflow-wrap: anywhere;
+}
+form[data-write-view="main-profile"] {
+  display: grid;
+  gap: .75rem;
+}
+form[data-write-view="main-profile"] > label {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  min-height: 44px;
+}
+form[data-write-view="main-profile"] input[name="ssid"] {
+  min-width: 0;
+  flex: 1;
+}
+
+.connection-notice {position:sticky;top:0;z-index:8;grid-column:1/-1;background:var(--panel-strong);color:var(--text);padding:.5rem 1rem;text-align:center}
+.connection-notice[hidden], [data-write-submit][hidden] {display:none!important}
+.pinn-shell [data-write-experimental], .task-write-form .badge.warn {color:var(--muted);background:var(--panel);border-color:var(--line)}
+.pinn-shell [role=tablist] {display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.pinn-shell [role=tablist]::-webkit-scrollbar {display:none}
+.pinn-shell [role=tab] {flex:none;min-height:44px;display:inline-flex;align-items:center}
+.pinn-shell [role=tablist][data-overflow=start] {mask-image:linear-gradient(to right,transparent,#000 16px)}
+.pinn-shell [role=tablist][data-overflow=end] {mask-image:linear-gradient(to left,transparent,#000 16px)}
+.pinn-shell [role=tablist][data-overflow=both] {mask-image:linear-gradient(to right,transparent,#000 16px,#000 calc(100% - 16px),transparent)}
+.pinn-shell :focus-visible {outline:2px solid var(--accent);outline-offset:2px}
+
+.pinn-shell dialog.row-drawer[open] {--row-drawer-padding:20px;position:fixed;inset:0 0 0 auto;margin:0;box-sizing:border-box;width:min(28rem,100vw);height:100dvh;max-height:100dvh;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;border-radius:1rem 0 0 1rem;padding:var(--row-drawer-padding);background:var(--panel-strong);overflow-wrap:anywhere}
+.row-drawer > * {min-width:0}.row-drawer > header {display:flex;justify-content:space-between;align-items:center;gap:1rem}.row-drawer > header h2 {font-size:var(--type-card-title);overflow-wrap:anywhere}
+.row-drawer > :is(.task-footer-actions,.task-form-footer) {position:sticky;z-index:2;bottom:calc(-1 * var(--row-drawer-padding));margin:16px calc(-1 * var(--row-drawer-padding)) calc(-1 * var(--row-drawer-padding));padding:12px var(--row-drawer-padding) calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel-strong)}
+.row-drawer::backdrop {background:rgb(0 0 0 / .42)}
+@media(max-width:580px){.task-dialog,.pinn-shell dialog.task-dialog[open]{width:calc(100% - 2rem);max-width:none;padding:1rem}.pinn-shell dialog.row-drawer[open]{--row-drawer-padding:16px;inset:auto 0 0;width:100%;height:auto;max-height:85dvh;max-width:none;padding:var(--row-drawer-padding);border-radius:1rem 1rem 0 0}}
+
+[data-removal-toast] {position:fixed;z-index:10;bottom:1rem;left:50%;transform:translateX(-50%);background:var(--panel-strong);color:var(--text);border:1px solid var(--line);border-radius:.6rem;padding:.65rem 1rem}
+
+@keyframes task-overlay-in {from {opacity:0} to {opacity:1}}
+.pinn-shell dialog.task-dialog[open],.pinn-shell dialog.row-drawer[open] {animation:task-overlay-in var(--motion-overlay_ms) ease-out}
+.pinn-shell [role=switch] {transition:background-color var(--motion-switch_ms)}
+[data-write-status] {transition:opacity var(--motion-feedback_ms)}
+[data-write-status].feedback-fading {opacity:0}
+@media(prefers-reduced-motion:reduce){.pinn-shell dialog[open],.pinn-shell [role=switch],.pinn-shell [data-write-status]{animation:none;transition:none}}
+
+.section-navigation > a.section-link:not([role=tab]) {background:transparent;color:var(--text);text-decoration:underline;text-underline-offset:.2em}
+.pinn-shell .task-dialog button.danger {background:var(--danger,#a63538);color:white}
+
+.prototype-task .segmented button[aria-pressed=true],
+.prototype-task .segmented button[aria-selected=true],
+.preference-segments input:checked + span {
+  background:var(--accent-fill,var(--accent));
+  color:var(--on-accent);
+  font-weight:var(--weight-semibold);
+}
+.preference-segments {flex-wrap:wrap}
+.preference-segments label,.palette-swatches label {position:relative;cursor:pointer}
+.preference-segments input,.palette-swatches input {
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  opacity:0;
+  cursor:pointer;
+}
+.preference-segments label > span {
+  display:grid;
+  align-items:center;
+  min-height:44px;
+  padding:6px 12px;
+  border-radius:8px;
+}
+.palette-swatches {display:flex;flex-wrap:wrap;gap:8px}
+.palette-swatches label > span {
+  display:grid;
+  justify-items:center;
+  gap:7px;
+  min-width:58px;
+  padding:7px 5px;
+  border:1px solid transparent;
+  border-radius:10px;
+  font-size:.78rem;
+}
+.palette-swatches label > span::before {
+  content:"";
+  width:32px;
+  height:32px;
+  border:1px solid var(--line);
+  border-radius:8px;
+  background:var(--swatch);
+}
+.palette-swatches [value=graphite] + span {--swatch:#79e3e9}
+.palette-swatches [value=aurora] + span {--swatch:#59b7ff}
+.palette-swatches [value=amber] + span {--swatch:#f2b84b}
+.palette-swatches [value=gray] + span {--swatch:#aab7be}
+.palette-swatches [value=custom] + span {--swatch:linear-gradient(135deg,#e989b5,#b194f6,#5fb8e7,#75d7a3)}
+.palette-swatches input:checked + span {border-color:var(--accent);background:var(--panel-strong)}
+.preference-segments input:focus-visible + span,.palette-swatches input:focus-visible + span {
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+[data-palette-status] {transition:opacity var(--motion-feedback_ms)}
+[data-palette-status].feedback-fading {opacity:0}
+@media(prefers-reduced-motion:reduce){[data-palette-status]{transition:none}}
+
+.prototype-task fieldset.task-field {padding:0;border:0;margin:0;min-width:0}
+fieldset.task-field > legend {margin:0 0 8px;padding:0}
+.pinn-shell .preferences-task .transparency-switch {display:inline-flex;align-items:center;gap:10px}
+.transparency-switch [data-transparency-state] {color:var(--muted)}
+.pinn-shell .cellular-reader > [data-query-result] {max-height:none;overflow:visible;margin:0}
+.pinn-shell .cellular-reader form.task-write-form {display:block;width:100%;margin:0}
+.cellular-switches .task-write-form + .task-write-form {border-top:1px solid var(--line);padding-top:12px;margin-top:12px}
+.cellular-switch-row {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px}
+.cellular-switch-row label:not(.switch-label) {display:inline-flex;align-items:center;gap:6px}
+.cellular-switch-row .badge {min-height:22px;padding:0 6px}
+.pinn-shell .cellular-reader > form.query-tools {display:none}
+.cellular-switch-row .switch-label span {min-inline-size:5em;text-align:start}
+.cellular-reader .task-write-form select {width:100%}
+.pinn-shell .cellular-reader .task-form-footer {justify-content:flex-end}
+.cellular-reader .task-field {width:100%}
+.pinn-shell .wifi-module-card .wifi-module-row {margin:0}
+.pinn-shell .cellular-switch-row .switch-label {display:inline-flex;flex:none;gap:8px;align-items:center}
+.cellular-switch-row .field-note {margin-top:4px}
+
+/* Task forms keep their fields and footer stacked inside both card types. */
+.pinn-shell .prototype-task form.task-form.task-write-form {display:block;min-inline-size:0}
+.prototype-task .task-form .task-field > label:first-child,
+.prototype-task .task-form .task-field-grid > label:not(.switch-label) {display:grid;gap:8px;min-inline-size:0}
+.pinn-shell .task-form .task-field-grid > .switch-label {display:inline-flex;align-self:start}
+.prototype-task .task-form .task-field :is(input,select):not([type=checkbox]):not([type=hidden]),
+.prototype-task .task-form .task-field-grid > label > :is(input,select):not([type=checkbox]) {inline-size:100%;min-inline-size:0}
+.cellular-task .task-surface > [data-query-result] {max-height:none;overflow:visible}
+.cellular-task .panel form + h3 {margin-block-start:24px}
+.apn-editor > .task-form {margin-block:12px}
+#quota-switch {margin-block:12px}
+.task-check-grid {display:flex;flex-wrap:wrap;gap:8px 16px;margin-block:12px}
+.pinn-shell .task-check-grid .check-row {display:inline-flex;flex:none;align-items:center;min-block-size:44px}
+.pinn-shell .task-check-grid input {min-block-size:0}
+
+/* Editing is also the readable profile view; retain separate read-only fallback. */
+.read-panel:has([data-apn-write] .apn-profile-form):not(:has([data-apn-edit-unavailable])) [data-apn-manual-profiles]{display:none}
+
+#apn-manual-manager>summary .mapping-less,#apn-manual-manager[open]>summary .mapping-more{display:none}
+#apn-manual-manager[open]>summary .mapping-less{display:inline}

@@ -1,0 +1,21 @@
+#!/usr/bin/env node
+const assert=require('node:assert/strict');
+const m=require('../prototype/web-materials/task-model.js');
+let count=0;const test=(name,fn)=>{fn();count++;console.log('ok '+name);};
+const blank=()=>({rows:[]});
+test('fractional and out-of-range ports are rejected',()=>{for(const p of [0,65536,80.5,'80x',''])assert.equal(m.port(p),false);assert(m.port('65535'));});
+test('TCP UDP combined mapping conflicts with either protocol',()=>{assert(m.validate('forward',{enabled:true,dmz:false,protocol:'tcp_udp',port:8088,internal_port:80},{rows:[{id:'a',values:{enabled:true,dmz:false,protocol:'udp',port:8088}}]},null).length);});
+test('editing same mapping does not conflict with itself',()=>{assert.equal(m.validate('forward',{enabled:true,dmz:false,protocol:'tcp',port:8088,internal_port:80},{rows:[{id:'a',values:{enabled:true,protocol:'tcp',port:8088}}]},'a').length,0);});
+test('DMZ requires explicit exposure acknowledgement',()=>{assert(m.validate('forward',{dmz:true,acknowledge:false},blank()).length);});
+test('firewall can target all ports but not malformed ports',()=>{assert.equal(m.validate('firewall',{protocol:'tcp',port:''},blank()).length,0);assert(m.validate('firewall',{protocol:'tcp',port:'80;exec'},blank()).length);});
+test('app cannot start before installation',()=>{assert(m.validate('plugins',{operation:'start'},blank()).length);});
+test('app installation needs permission review',()=>{assert(m.validate('plugins',{operation:'install',reviewed:false},blank()).length);});
+test('app lifecycle keeps process and data states separate',()=>{const s=blank();m.apply('plugins',{operation:'install'},s);assert.equal(s.pluginState,'stopped');m.apply('plugins',{operation:'start'},s);assert.equal(s.pluginState,'running');m.apply('plugins',{operation:'stop'},s);assert.equal(s.pluginState,'stopped');m.apply('plugins',{operation:'remove',keep_data:true},s);assert.equal(s.pluginState,'absent');assert.equal(s.pluginData,true);});
+test('explicit data removal clears only simulated data',()=>{const s=blank();m.apply('plugins',{operation:'remove',keep_data:false},s);assert.equal(s.pluginData,false);});
+test('VPN requires configuration before connection',()=>{const s=blank();assert(m.validate('vpn',{operation:'connect'},s).length);m.apply('vpn',{operation:'configure'},s);assert.equal(m.validate('vpn',{operation:'connect'},s).length,0);});
+test('WAN primary and secondary cannot be the same',()=>{assert(m.validate('multiwan',{primary:'cellular',secondary:'cellular'},blank()).length);});
+test('manual IPv6 prefix is bounded and parsed',()=>{assert.equal(m.validate('ipv6',{prefix:'manual',manual_prefix:'2001:db8::/64'},blank()).length,0);assert(m.validate('ipv6',{prefix:'manual',manual_prefix:'2001:db8::/129'},blank()).length);});
+test('loopback cannot become a LAN gateway',()=>{assert(m.validate('lan',{address:'127.0.0.1'},blank()).length);});
+test('NAT simulation preserves unknown instead of claiming public reachability',()=>{const s=blank();m.apply('diagnostics',{kind:'nat'},s);assert(s.result.some(r=>Array.isArray(r.value)&&r.value.includes('Unknown')));});
+test('radio result uses the same anonymous fixture and preserves zero',()=>{const s=blank();m.apply('diagnostics',{kind:'signal'},s,{rat:'lte',lte:{rsrp:-90,noise:0}});assert(s.result.some(r=>r.value==='0 dB'));});
+console.log(count+' task policy cases passed');

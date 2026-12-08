@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-material="A">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>PINN · 交互组件规范</title>
+  <link rel="icon" href="./favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../../web/material.css">
+  <link rel="stylesheet" href="../../web/components.css">
+  <link rel="stylesheet" href="../../web/tasks.css">
+  <link rel="stylesheet" href="../../web/forms.css">
+  <link rel="stylesheet" href="./materials.css">
+  <link rel="stylesheet" href="./components.css">
+  <script src="../../web/icons.js" defer></script>
+  <script src="./interaction.js" defer></script>
+  <script src="./components.js" defer></script>
+</head>
+<body class="spec-shell">
+  <a class="skip-link" href="#main">跳到内容</a>
+
+  <header class="lab-bar">
+    <div class="lab-title"><span class="lab-mark" aria-hidden="true">P</span><div><strong>交互组件规范 · 可操作原型</strong><p>对应 PRODUCT 5.5;与主原型同一套实现,合成数据,不连接设备</p></div></div>
+    <div class="lab-controls">
+      <label>模拟结果
+        <select id="outcome">
+          <option value="ok">成功</option>
+          <option value="fail">未生效</option>
+          <option value="mismatch">读回不一致</option>
+          <option value="unknown">结果未知</option>
+        </select>
+      </label>
+      <label>主题
+        <select id="theme">
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+      <label>材质
+        <select id="material">
+          <option value="A">A · 磨砂</option>
+          <option value="B">B · 分层通透</option>
+          <option value="C">C · 局部液态</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="phone">手机宽度</label>
+    </div>
+  </header>
+
+  <!-- 9. 顶部连接条:只在页面与设备断开时出现(PRODUCT 5.2) -->
+  <div id="conn-bar" class="conn-bar" role="region" aria-label="设备连接" hidden>
+    <span class="conn-spinner" aria-hidden="true"></span><span id="conn-text">与设备的连接已断开,正在重新连接...</span>
+  </div>
+  <p class="sr-only" id="conn-live" aria-live="polite"></p>
+
+  <main id="main" class="frame spec-surface">
+    <div class="page-heading">
+      <div><span class="eyebrow">示例页面</span><h1>设置</h1><p class="subtitle">每一类交互全站只有一种写法。右上角可切换模拟结果、主题与材质。</p></div>
+    </div>
+
+    <!-- 11. 页内分区:选项卡 -->
+    <div class="tabs section-tabs" role="tablist" aria-label="设置分区">
+      <button role="tab" id="tab-quick" aria-controls="panel-quick" aria-selected="true">开关与表单</button>
+      <button role="tab" id="tab-list" aria-controls="panel-list" aria-selected="false" tabindex="-1">列表与抽屉</button>
+      <button role="tab" id="tab-pref" aria-controls="panel-pref" aria-selected="false" tabindex="-1">即时生效</button>
+      <button role="tab" id="tab-gallery" aria-controls="panel-gallery" aria-selected="false" tabindex="-1">状态一览</button>
+    </div>
+
+    <!-- 分区一 -->
+    <section role="tabpanel" id="panel-quick" aria-labelledby="tab-quick" class="grid">
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>移动网络</h2></header>
+        <div class="switch-card">
+          <div class="switch-row">
+            <div><strong>移动数据</strong><p class="hint">点击即生效,不需要保存</p></div>
+            <span data-switch-slot="data"></span>
+          </div>
+          <p class="feedback" data-feedback="data" aria-live="polite"></p>
+          <div class="switch-row">
+            <div><strong>漫游</strong><p class="hint">开启后在漫游网络中可能产生额外费用</p></div>
+            <span data-switch-slot="roam"></span>
+          </div>
+          <p class="feedback" data-feedback="roam" aria-live="polite"></p>
+        </div>
+      </article>
+
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>无线网络</h2></header>
+        <div class="switch-card">
+          <div class="switch-row">
+            <div><strong>Wi-Fi 总开关</strong><p class="hint">同时控制 2.4 GHz 与 5 GHz。</p></div>
+            <span data-switch-slot="wifi"></span>
+          </div>
+          <p class="feedback" data-feedback="wifi" aria-live="polite"></p>
+          <div class="switch-row">
+            <div><strong>多频合一</strong><p class="hint">多个频段共用同一网络名称,终端按信号选择频段。</p></div>
+            <span data-switch-slot="steering"></span>
+          </div>
+          <p class="feedback" data-feedback="steering" aria-live="polite"></p>
+          <div class="switch-row">
+            <div><strong>NFC 配网</strong><p class="hint">开启后,支持 NFC 的手机碰一碰就能连上当前网络。</p></div>
+            <span data-switch-slot="nfc"></span>
+          </div>
+          <p class="feedback" data-feedback="nfc" aria-live="polite"></p>
+        </div>
+      </article>
+
+      <article class="panel glass content-surface task-content span-2">
+        <header class="panel-header"><h2>流量额度</h2></header>
+        <form id="quota-form" class="task-form" novalidate>
+          <div class="task-field-grid">
+            <div class="task-field" data-field="limit">
+              <label for="q-limit">每月额度</label>
+              <div class="with-unit"><input id="q-limit" name="limit" type="number" min="1" value="100" inputmode="numeric"><span>GB</span></div>
+            </div>
+            <div class="task-field" data-field="ratio">
+              <label for="q-ratio">提醒比例</label>
+              <select id="q-ratio" name="ratio"><option>80%</option><option selected>90%</option><option>95%</option></select>
+            </div>
+            <div class="task-field" data-field="alert">
+              <span class="field-label" id="q-alert-l">超出后提醒</span>
+              <label class="check-inline"><input type="checkbox" name="alert" checked aria-labelledby="q-alert-l">在概览显示提醒</label>
+            </div>
+          </div>
+          <footer class="task-form-footer">
+            <p class="feedback" data-feedback="quota" aria-live="polite"></p>
+            <div class="footer-actions">
+              <span class="dirty-count" hidden></span>
+              <button type="button" class="text-button" data-discard hidden>放弃改动</button>
+              <button type="submit" class="button primary" disabled>保存</button>
+            </div>
+          </footer>
+        </form>
+      </article>
+
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>设备</h2></header>
+        <div class="switch-card">
+          <div class="switch-row">
+            <div><strong>重启设备</strong><p class="hint">不可逆:二次确认,写明恢复时间</p></div>
+            <button type="button" class="button danger-outline" id="reboot">重启...</button>
+          </div>
+          <p class="feedback" data-feedback="reboot" aria-live="polite"></p>
+        </div>
+      </article>
+
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>说明</h2></header>
+        <ul class="notes">
+          <li>单个开关点击即提交;失败时开关弹回实际状态。</li>
+          <li>多字段表单有改动才能保存;改回原值会恢复为“无改动”。</li>
+          <li>有改动时切换分区,会询问是否放弃。</li>
+          <li>写入结果都在原位提示;只有与设备断开时才出现顶部连接条。</li>
+        </ul>
+      </article>
+    </section>
+
+    <!-- 分区二:列表与抽屉 -->
+    <section role="tabpanel" id="panel-list" aria-labelledby="tab-list" hidden>
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>客户端</h2><span id="client-count">在线 3 · 离线 2</span></header>
+        <ul class="client-list client-task-list" id="client-list"></ul>
+        <p class="list-foot">点任意一行打开详情;编辑与删除都在详情里。</p>
+      </article>
+    </section>
+
+    <!-- 分区三:即时生效 -->
+    <section role="tabpanel" id="panel-pref" aria-labelledby="tab-pref" hidden>
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>外观</h2><span>改动立即生效,没有保存按钮</span></header>
+        <div class="switch-card">
+          <div class="switch-row">
+            <strong id="theme-l">主题</strong>
+            <div class="segmented" role="group" aria-labelledby="theme-l">
+              <button type="button" aria-pressed="true" data-theme-set="light">浅色</button>
+              <button type="button" aria-pressed="false" data-theme-set="dark">深色</button>
+            </div>
+          </div>
+          <div class="switch-row">
+            <strong id="accent-l">强调色</strong>
+            <div class="swatches" role="radiogroup" aria-labelledby="accent-l">
+              <button type="button" role="radio" aria-checked="true" aria-label="石墨青" data-accent="" style="--sw:#006877"></button>
+              <button type="button" role="radio" aria-checked="false" aria-label="极光紫" data-accent="#5b4fc4" style="--sw:#5b4fc4"></button>
+              <button type="button" role="radio" aria-checked="false" aria-label="琥珀" data-accent="#9a5b00" style="--sw:#9a5b00"></button>
+              <button type="button" role="radio" aria-checked="false" aria-label="冷灰" data-accent="#4a5d6b" style="--sw:#4a5d6b"></button>
+            </div>
+          </div>
+          <div class="switch-row">
+            <div><strong>减少透明度</strong><p class="hint">本地偏好,开关直接生效</p></div>
+            <button type="button" class="switch" role="switch" aria-checked="false" data-local="reduce"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span><span class="switch-state">已关闭</span></button>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 分区四:状态一览 -->
+    <section role="tabpanel" id="panel-gallery" aria-labelledby="tab-gallery" hidden class="grid">
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>开关状态</h2></header>
+        <div class="gallery">
+          <div class="g-item"><span class="switch static" role="img" aria-label="已关闭"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span><span class="switch-state">已关闭</span></span><small>关闭</small></div>
+          <div class="g-item"><span class="switch static" aria-checked="true" role="img" aria-label="已开启"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span><span class="switch-state">已开启</span></span><small>开启</small></div>
+          <div class="g-item"><span class="switch static is-pending" aria-checked="true" role="img" aria-label="生效中"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span><span class="switch-state">生效中...</span></span><small>进行中</small></div>
+          <div class="g-item"><span class="switch static is-unknown" role="img" aria-label="状态未知"><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span><span class="switch-state">状态未知</span></span><small>结果未知</small></div>
+          <div class="g-item"><span class="switch static" role="img" aria-label="不可用" disabled><span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span><span class="switch-state">已关闭</span></span><small>禁用(下方写原因)</small></div>
+        </div>
+      </article>
+      <article class="panel glass content-surface">
+        <header class="panel-header"><h2>按钮</h2></header>
+        <div class="gallery">
+          <div class="g-item"><button type="button" class="button">取消</button><small>次要</small></div>
+          <div class="g-item"><button type="button" class="button primary">保存</button><small>主动作(每区最多一个)</small></div>
+          <div class="g-item"><button type="button" class="button primary" disabled>保存</button><small>无改动</small></div>
+          <div class="g-item"><button type="button" class="button primary is-loading" aria-busy="true">保存中...</button><small>进行中</small></div>
+          <div class="g-item"><button type="button" class="button danger">重启</button><small>不可逆(仅弹窗内)</small></div>
+        </div>
+      </article>
+      <article class="panel glass content-surface span-2">
+        <header class="panel-header"><h2>原位反馈(PRODUCT 5.3)</h2></header>
+        <div class="rows">
+          <p class="feedback show ok">已保存</p>
+          <p class="feedback show pending">已应用,Wi-Fi 正在重启,约 1 分钟</p>
+          <p class="feedback show info">已应用。管理地址已改为 http://192.0.2.2/ <button type="button" class="text-button">点此前往</button></p>
+          <p class="feedback show fail">未生效:设备拒绝了该频段组合。请换一个频段后再试。<button type="button" class="text-button">重试</button></p>
+          <p class="feedback show warn">设备已接受,但当前显示为 90%,可能需要稍后刷新。<button type="button" class="text-button">重试</button><button type="button" class="text-button">改回</button></p>
+          <p class="feedback show unknown">结果未知,请查看当前状态后再操作(不会自动重发)<button type="button" class="text-button">刷新核对</button></p>
+          <p class="feedback show unknown">结果未知,请到发件箱核对(短信)</p>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <!-- 6. 唯一确认弹窗:与主原型同一节点和同一实现 -->
+  <dialog id="confirm-dialog" class="overlay glass confirm-dialog" aria-labelledby="confirm-title" aria-describedby="confirm-body"></dialog>
+
+  <!-- 10. 详情抽屉:桌面右侧、窄屏底部 -->
+  <dialog id="overlay" class="overlay glass" aria-labelledby="dialog-title"></dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

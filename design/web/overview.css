@@ -1,0 +1,128 @@
+/* Overview density is a layout contract, independent of A/B/C material. */
+.focus-preview{height:100dvh;overflow:hidden}
+.focus-preview>.lab-header,.focus-preview>.lab-controls,.focus-preview>.material-caption,.focus-preview>.lab-footer{display:none}
+.focus-preview .preview{width:100%;max-width:none;height:100dvh;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none}
+.focus-preview .preview.phone-preview{width:min(100%,390px);height:min(100dvh,844px);margin:0 auto}
+.focus-preview .sidebar{top:12px;height:calc(100dvh - 24px);min-height:0;max-height:none;overflow:auto}
+.focus-preview .app-topbar{top:12px}
+.focus-preview .app-shell{min-height:100%;padding:12px}
+.breadcrumb .device-model{display:flex;align-items:center;gap:7px;color:var(--ink);font-weight:600;white-space:nowrap}
+.device-model small{font-weight:400;font-size:10px;color:var(--muted)}
+.breadcrumb{gap:12px}.review-toggle{flex-shrink:0}
+.preview[data-scene=overview] main{padding:12px 0 0;min-height:0}
+.overview-summary{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr);grid-template-areas:"signal device" "live traffic";gap:var(--space-md,16px);align-items:stretch}
+.overview-summary>.signal-summary{grid-area:signal}
+.overview-summary>.overview-live{grid-area:live}
+.overview-summary>.device-vitals{grid-area:device}
+.overview-summary>.traffic-vitals{grid-area:traffic}
+.overview-summary .signal-summary{margin:0;border-radius:16px}
+.overview-summary .signal-head{display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:4px;padding:6px 14px 0}
+.overview-summary .radio-identity{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-width:0;grid-column:auto}
+.overview-summary .radio-mode{display:flex;align-items:center;gap:8px}
+.overview-summary .radio-mode>strong{font-size:25px;letter-spacing:-.4px}
+.overview-summary .signal-bars{height:18px;gap:2px}
+.overview-summary .signal-bars i{width:3px;height:4px}
+.overview-summary .signal-bars i:nth-child(2){height:7px}.overview-summary .signal-bars i:nth-child(3){height:10px}.overview-summary .signal-bars i:nth-child(4){height:14px}.overview-summary .signal-bars i:nth-child(5){height:18px}
+.radio-context{display:flex;flex-wrap:wrap;gap:2px 10px;color:var(--muted);font-size:11px;line-height:16px}
+.overview-summary .signal-main{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:6px 14px 8px}
+.overview-summary .radio-metric{gap:3px;min-width:0}
+.overview-summary .radio-metric+.radio-metric{border-left:1px solid var(--line);padding-left:14px}
+.overview-summary .radio-metric strong{font-size:26px;line-height:1.15;letter-spacing:-.5px}
+.overview-summary .radio-metric-primary strong{font-size:30px}
+.overview-summary .radio-metric small{font-size:11px;display:inline;margin-left:4px}
+.overview-summary .radio-hint{display:none}
+.overview-summary .radio-label{font-size:11px;line-height:14px}
+.overview-summary .radio-assessment{margin:0 14px 8px;font-size:11px;line-height:1.5;gap:5px}
+.overview-summary .radio-assessment[data-radio-tone=good]{display:none}
+.overview-summary .radio-aggregation{padding:5px 12px;gap:8px;align-items:center;flex-wrap:nowrap}
+.overview-summary .radio-aggregation>div{gap:3px;min-width:0}
+.overview-summary .radio-aggregation strong,.overview-summary .radio-aggregation span{font-size:11px;line-height:15px}
+.overview-summary .radio-aggregation .button{padding:7px 10px;min-width:64px;font-size:11px;min-height:44px}
+.overview-summary .radio-aggregation .icon{width:14px;height:14px}
+.overview-live{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--space-md,16px);margin:0}
+.overview-live .metric{padding:11px 12px;min-height:0;border-radius:14px;display:flex;flex-direction:column;justify-content:center}
+.overview-live .metric-top{font-size:11px;line-height:15px}
+.overview-live .metric-top .icon{width:15px;height:15px}
+.overview-live .metric-number{font-size:25px;line-height:29px;margin-top:5px;letter-spacing:-.7px;white-space:nowrap}
+.overview-live .metric-number small{font-size:10px;margin-left:3px}
+.overview-live .metric-note{font-size:10px;line-height:14px;margin-top:3px;white-space:nowrap}
+.overview-live .metric-note:empty{display:none}
+.device-vitals,.traffic-vitals{border-radius:16px;min-width:0;padding:10px 14px}
+.device-vitals dl,.traffic-vitals dl{margin:0;display:grid;min-width:0}
+.device-vitals dl{grid-template-columns:repeat(2,minmax(0,1fr));height:100%;gap:8px 16px;align-items:center}
+.device-vitals dl>div,.traffic-vitals dl>div{min-width:0}
+.device-vitals dt,.traffic-vitals dt{font-size:11px;line-height:16px;color:var(--muted)}
+.device-vitals dd,.traffic-vitals dd{font-variant-numeric:tabular-nums;margin:4px 0 0;font-size:22px;line-height:27px;font-weight:600;white-space:nowrap}
+.device-vitals dd small,.traffic-vitals dd small{font-size:11px;font-weight:400;color:var(--muted);margin-left:3px}
+.traffic-vitals{display:flex;flex-direction:column;justify-content:center;gap:9px}
+.traffic-vitals dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.traffic-vitals dd{font-size:20px;line-height:24px}
+.traffic-vitals dd small{display:block;font-size:10px;line-height:13px;margin-left:0}
+.quota-compact{display:flex;align-items:center;gap:9px}
+.quota-compact progress{height:4px;min-width:30px;flex:1}
+.quota-compact>span{font-size:10px;line-height:14px;color:var(--muted);white-space:nowrap}
+.overview-secondary{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(250px,1fr);align-items:start;gap:var(--space-md,16px);margin-top:var(--space-md,16px)}
+.topology-disclosure>summary{display:flex;align-items:center;gap:12px;min-height:52px;padding:16px 20px;cursor:pointer;list-style:none}
+.topology-disclosure>summary::-webkit-details-marker{display:none}
+.topology-disclosure>summary h2{font-size:13px;font-weight:600;margin:0}
+.topology-disclosure>summary span{margin-left:auto;font-size:11px;color:var(--muted)}
+.topology-disclosure>summary :is(.icon,.nav-icon){width:16px;height:16px;transition:rotate .15s}
+.topology-disclosure[open]>summary{border-bottom:1px solid var(--line)}
+.topology-disclosure[open]>summary :is(.icon,.nav-icon){rotate:90deg}
+.overview-clients{margin:0}
+.overview-clients .panel-header{min-height:54px;padding:10px 16px}
+.overview-clients .panel-header h2{font-size:13px}
+.overview-clients .client-list{padding:0 16px}
+.overview-clients .client-row{min-height:64px;padding:8px 0}
+.preview[data-scene=overview] .state-banner{margin-bottom:10px;padding:9px 12px;font-size:11px}
+.preview[data-scene=overview] .app-footer{padding:12px 4px 16px}
+@container(max-width:1100px){
+  .overview-summary{grid-template-columns:minmax(0,1.55fr) minmax(220px,1fr);grid-template-areas:"signal device" "live live" "traffic traffic"}
+  .overview-secondary{grid-template-columns:minmax(0,1.55fr) minmax(220px,1fr)}
+  .overview-live .metric{padding:9px 12px}
+  .traffic-vitals{gap:7px}
+  .traffic-vitals dd small{display:inline;margin-left:4px}
+}
+@container(max-width:900px){
+  .breadcrumb>.device-model{display:flex}
+}
+@container(max-width:580px){
+  .focus-preview .app-shell{padding:8px}
+  .focus-preview .app-topbar{top:8px}
+  .preview[data-scene=overview] main{padding-top:8px}
+  .breadcrumb{font-size:11px;gap:6px}
+  .device-model small{font-size:9px}
+  .preview[data-scene=overview] .topbar-actions{gap:2px}
+  .preview[data-scene=overview] .topbar-actions .icon-button,.preview[data-scene=overview] .search-button{padding:10px;min-width:44px;width:44px}
+  .overview-summary{grid-template-columns:minmax(0,1fr);grid-template-areas:"signal" "live" "device" "traffic"}
+  .overview-summary .signal-head{padding:4px 11px 0}
+  .overview-summary .radio-identity{display:flex;gap:0 10px}
+  .overview-summary .radio-mode>strong{font-size:24px}
+  .radio-context{font-size:11px;gap:0 7px;line-height:16px}
+  .overview-summary .signal-main{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:6px 12px 7px}
+  .overview-summary .radio-metric{gap:3px}
+  .overview-summary .radio-metric+.radio-metric{padding-left:9px}
+  .overview-summary .radio-metric strong,.overview-summary .radio-metric-primary strong{font-size:25px;line-height:28px;letter-spacing:-.7px}
+  .overview-summary .radio-metric small{display:block;margin:1px 0 0;font-size:10px;line-height:12px}
+  .overview-summary .radio-assessment{margin:0 12px 7px}
+  .overview-summary .radio-aggregation{padding:4px 10px}
+  .overview-summary .radio-aggregation .button{padding:6px 9px;min-width:60px}
+  .overview-summary .radio-aggregation .button .icon{display:none}
+  .overview-live{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .overview-live .metric{padding:7px 11px;border-radius:13px}
+  .overview-live .metric-number{font-size:25px;line-height:28px;margin-top:3px}
+  .overview-live .metric-note{font-size:10px;line-height:13px;margin-top:2px}
+  .device-vitals,.traffic-vitals{padding:8px 10px;border-radius:13px}
+  .device-vitals dl{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+  .device-vitals dt{font-size:11px;line-height:15px;white-space:nowrap}
+  .device-vitals dd{font-size:18px;line-height:23px;letter-spacing:-.5px;margin-top:3px}
+  .device-vitals dd small{font-size:10px;margin-left:1px;letter-spacing:0}
+  .traffic-vitals dl{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+  .traffic-vitals dt{font-size:11px;line-height:15px}
+  .traffic-vitals dd{font-size:20px;line-height:25px;letter-spacing:-.5px;margin-top:3px}
+  .traffic-vitals dd small{display:inline;font-size:10px;margin-left:2px;letter-spacing:0}
+  .quota-compact{gap:8px}.quota-compact>span{font-size:10px;line-height:13px}
+  .overview-secondary{grid-template-columns:minmax(0,1fr)}
+  .topology-disclosure>summary{padding:16px 14px;min-height:50px}
+  .overview-clients .client-row{min-height:64px}
+}

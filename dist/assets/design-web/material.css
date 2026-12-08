@@ -1,0 +1,95 @@
+/* PINN 设计令牌与材质：原型与生产共用的唯一来源。
+   三个正交轴：明暗（data-theme）× 材质（data-material）× 强调色（--accent）。
+   本文件只负责令牌与材质旋钮，不含任何控件结构。 */
+
+/* ---------- 令牌：浅色 ---------- */
+:root{
+  --surface-rgb:244,251,254;
+  --bg:#dce8ed;--base:#dce8ed;--panel-strong:#f4fbfe;
+  --text:#183443;--ink:var(--text);--muted:#49606e;
+  --accent:#006877;--accent-fill:#006d7a;--on-accent:#fff;
+  --edge:rgba(255,255,255,.8);--line:rgba(50,83,99,.17);--line-soft:rgba(50,83,99,.12);--soft:rgba(246,252,255,.32);
+  --ok:#1d7a4e;--warn:#9a5b00;--fail:#b3261e;--danger:#b3261e;
+  --brand-a:#66c0bb;--brand-b:#087d8c;--on-brand:#f4ffff;
+  --focus-ring:3px solid #007681;
+  --switch-off:#8398a3;--switch-off-alt:#9fb1ba;
+  --terminal-bg:#102733;--terminal-text:#e8f4fa;
+  --legend-alt:#6279a9;
+
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --font-10:10px;--font-11:11px;--font-12:12px;--font-13:13px;--font-14:14px;--font-15:15px;
+  --font-16:16px;--font-17:17px;--font-18:18px;--font-20:20px;--font-23:23px;
+  --font-25:25px;--font-29:29px;--font-30:30px;--font-33:33px;--font-43:43px;
+  --weight-regular:400;--weight-light:450;--weight-medium:550;--weight-semibold:600;--weight-bold:650;--weight-heavy:750;
+  --type-body:var(--font-13);--type-hint:var(--font-12);--type-caption:var(--font-11);
+  --type-card-title:var(--font-15);--type-subhead:var(--font-13);--type-metric-card:var(--font-20);
+
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px;--space-7:32px;--space-md:16px;
+  --radius-1:8px;--radius-2:9px;--radius-3:10px;--radius-4:11px;--radius-5:12px;--radius-6:14px;
+  --radius-7:16px;--radius-8:18px;--radius-9:20px;--radius-10:23px;--radius-pill:999px;
+
+  --z-conn:4;--z-topbar:5;--z-transaction:7;--z-toast:9;--z-dialog:20;--z-skip:99;
+
+  --dur-fast:120ms;--dur-pop:160ms;--dur-fade:200ms;--ease-out:ease-out;
+  --motion-switch_ms:120ms;--motion-overlay_ms:160ms;--motion-feedback_ms:200ms;
+
+  --tap:44px;
+
+  /* 材质 A（首期 · 磨砂） */
+  --layer-panel:.85;--layer-content:.93;--layer-shell:.82;
+  --blur:18px;--saturation:1.05;--lens:none;
+  --rim:inset 0 1px 0 #ffffff55;
+  --shadow:0 8px 22px -16px #183d5055;
+  --shadow-panel:0 8px 22px -16px #183d5055,inset 0 1px 0 #ffffff55;
+  --shadow-overlay:0 24px 60px -20px #0b1d2888;
+  --shadow-thumb:0 1px 3px #19384566;
+  --scrim-blur:blur(5px);
+  --sheen:linear-gradient(135deg,#ffffff14,transparent 40%,#ffffff04 75%,#ffffff12);
+  --scrim:#10283955;
+
+  --inset-surface:rgba(var(--surface-rgb),.53);
+  --panel:rgba(var(--surface-rgb),var(--layer-content));
+  --glass:rgba(var(--surface-rgb),var(--layer-shell));
+  --radius-sm:11px;--radius-md:20px;
+}
+
+/* ---------- 令牌：深色 ---------- */
+html[data-theme=dark]{
+  --surface-rgb:14,35,49;
+  --bg:#143344;--base:#102431;--panel-strong:#0e2331;
+  --text:#edf6fa;--ink:var(--text);--muted:#c2d2dc;
+  --accent:#79e3e9;--accent-fill:#79e3e9;--on-accent:#10343e;
+  --edge:rgba(223,246,255,.25);--line:rgba(211,235,247,.17);--line-soft:rgba(211,235,247,.12);--soft:rgba(187,219,235,.06);
+  --ok:#6fd6a0;--warn:#f0b75a;--fail:#ff8a80;--danger:#ff8a80;
+  --on-brand:#f4ffff;
+  --focus-ring:3px solid #79e3e9;
+  --terminal-bg:#0c1f2a;--terminal-text:#e8f4fa;
+}
+html[data-theme=dark] .button.danger{color:#2b0503}
+
+/* ---------- 材质轴（原型三态同构；生产恒为 A） ---------- */
+.preview[data-material=A]{--blur:18px;--saturation:1.05;--layer-panel:.85;--inset-surface:rgba(var(--surface-rgb),.53);--layer-content:.93;--layer-shell:.82;--rim:inset 0 1px 0 #ffffff55;--shadow:0 8px 22px -16px #183d5055;--shadow-panel:0 8px 22px -16px #183d5055,inset 0 1px 0 #ffffff55}
+.preview[data-material=B]{--blur:24px;--saturation:1.25;--layer-panel:.43;--inset-surface:rgba(var(--surface-rgb),.27);--layer-content:.74;--layer-shell:.32;--rim:inset 0 1px 0 rgba(255,255,255,.85),inset 1px 0 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.25);--shadow:0 14px 36px -22px rgba(27,63,80,.45),0 2px 7px rgba(29,58,70,.05);--shadow-panel:0 14px 36px -22px rgba(27,63,80,.45),0 2px 7px rgba(29,58,70,.05),inset 0 1px 0 rgba(255,255,255,.85),inset 1px 0 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.25)}
+.preview[data-material=C]{--blur:24px;--saturation:1.25;--layer-panel:.43;--inset-surface:rgba(var(--surface-rgb),.27);--layer-content:.74;--layer-shell:.32;--rim:inset 0 1px 0 rgba(255,255,255,.85),inset 1px 0 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.25);--shadow:0 14px 36px -22px rgba(27,63,80,.45),0 2px 7px rgba(29,58,70,.05);--shadow-panel:0 14px 36px -22px rgba(27,63,80,.45),0 2px 7px rgba(29,58,70,.05),inset 0 1px 0 rgba(255,255,255,.85),inset 1px 0 0 rgba(255,255,255,.45),inset 0 -1px 0 rgba(255,255,255,.25)}
+.preview[data-material=B][data-theme=dark],.preview[data-material=C][data-theme=dark]{--layer-panel:.52;--inset-surface:rgba(var(--surface-rgb),.32);--layer-content:.82;--layer-shell:.45;--shadow:0 16px 38px -22px #020f20aa,0 2px 7px #00101a22;--shadow-panel:0 16px 38px -22px #020f20aa,0 2px 7px #00101a22,inset 0 1px 0 #d1efff35,inset 1px 0 0 #b9e5ff18,inset 0 -1px 0 #07152133;--rim:inset 0 1px 0 #d1efff35,inset 1px 0 0 #b9e5ff18,inset 0 -1px 0 #07152133}
+/* C 的边缘折射由 materials.js 在 Chromium 上启用；不支持时保持 B 的磨砂降级。 */
+.preview.liquid-ready .optic{--lens:var(--lens-filter)}
+
+/* ---------- 生产壳层 ---------- */
+body.pinn-shell{position:relative;isolation:isolate;background:var(--bg);min-height:100dvh;padding:0 0 12px}
+body.pinn-shell::before,body.pinn-shell::after{content:"";position:fixed;pointer-events:none;inset:0;z-index:-1}
+body.pinn-shell::before{height:max(100vh,1250px);background:var(--bg) url('/static/backdrop.svg') center top/cover no-repeat}
+html[data-theme=dark] body.pinn-shell::before{background-blend-mode:soft-light}
+body.pinn-shell::after{opacity:.14;background:repeating-linear-gradient(113deg,transparent 0 3px,#ffffff66 3px 4px,transparent 4px 8px);mix-blend-mode:soft-light}
+.pinn-shell :is(.panel,.side-nav,.topbar,.more-menu,dialog){isolation:isolate;border-color:var(--edge);border-right-color:var(--line);border-bottom-color:var(--line);box-shadow:var(--shadow),var(--rim);backdrop-filter:blur(var(--blur)) saturate(var(--saturation));-webkit-backdrop-filter:blur(var(--blur)) saturate(var(--saturation))}
+.pinn-shell .panel{position:relative}.pinn-shell :is(.panel,.side-nav,.topbar,.more-menu,dialog)::after{content:"";position:absolute;pointer-events:none;z-index:-1;inset:0;border-radius:inherit;background:var(--sheen)}
+.pinn-shell .link-metrics>.panel{background:rgba(var(--surface-rgb),var(--layer-panel))}.pinn-shell :is(.side-nav,.topbar,.more-menu){background:var(--glass)}
+html[data-reduced-transparency=true] .pinn-shell :is(.panel,.side-nav,.topbar,.more-menu,dialog){background:rgb(var(--surface-rgb));backdrop-filter:none;-webkit-backdrop-filter:none}
+html[data-reduced-transparency=true] .pinn-shell :is(.panel,.side-nav,.topbar,.more-menu,dialog)::after{display:none}
+@supports not (backdrop-filter:blur(1px)){.pinn-shell :is(.panel,.side-nav,.topbar,.more-menu,dialog){background:rgb(var(--surface-rgb))}}
+@media(forced-colors:active){body.pinn-shell::before,body.pinn-shell::after{display:none}.pinn-shell :is(.panel,.side-nav,.topbar,.more-menu,dialog){background:Canvas;color:CanvasText;backdrop-filter:none;box-shadow:none}}
+.signal-bars{display:inline-flex;align-items:end;gap:3px;height:24px;flex:none}.signal-bars i{display:block;width:4px;height:6px;background:var(--line);border-radius:2px}.signal-bars i:nth-child(2){height:10px}.signal-bars i:nth-child(3){height:14px}.signal-bars i:nth-child(4){height:19px}.signal-bars i:nth-child(5){height:24px}.signal-bars .lit{background:var(--accent)}
+.metric-top{display:flex;align-items:center;justify-content:space-between;gap:4px}.metric-top .nav-icon{width:17px;height:17px;color:var(--accent)}.metric-top .metric-label{margin:0}.metric-top+.metric-value{margin-top:10px}
+.pinn-shell .foot{color:var(--text)}
+@media(max-width:580px){.metric-top .nav-icon{width:14px;height:14px}.metric-top{gap:2px}.metric-top .metric-label{font-size:11px}.metric-top+.metric-value{margin-top:7px}}
