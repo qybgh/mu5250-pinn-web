@@ -12,7 +12,7 @@ Try the full 36-anchor experience directly in your browser — no hardware requi
 
 [![Online Demo](https://img.shields.io/badge/Live%20Demo-pinn.luoran.cc-006877?style=flat)](https://pinn.luoran.cc) [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Mirror-087d8c?style=flat)](https://qybgh.github.io/mu5250-pinn-web/) [![Stars](https://img.shields.io/github/stars/qybgh/mu5250-pinn-web?style=flat&color=E5C07B)](https://github.com/qybgh/mu5250-pinn-web/stargazers) [![License](https://img.shields.io/badge/License-Apache--2.0-1d7a4e?style=flat)](LICENSE)
 
-**[Live Demo (pinn.luoran.cc)](https://pinn.luoran.cc)** &nbsp;·&nbsp; **[GitHub Pages](https://qybgh.github.io/mu5250-pinn-web/)** &nbsp;·&nbsp; **[Issues](https://github.com/qybgh/mu5250-pinn-web/issues)** &nbsp;·&nbsp; **[简体中文](README.md)** &nbsp;·&nbsp; **English**
+**[Live Demo (pinn.luoran.cc)](https://pinn.luoran.cc)** &nbsp;·&nbsp; **[GitHub Pages](https://qybgh.github.io/mu5250-pinn-web/)** &nbsp;·&nbsp; **[Issues](https://github.com/qybgh/mu5250-pinn-web/issues)** &nbsp;·&nbsp; **[Simplified Chinese](README.md)** &nbsp;·&nbsp; **English**
 
 <br>
 
@@ -53,9 +53,11 @@ Instead of patching legacy router tables, this project rethinks the whole experi
 
 ## Author & Community
 
-- **Author**: `LuoranYau` · **Coolapk ID**: `LuoranYau` · **QQ Group 1**: `1019849819`
+- **Author**: `LuoranYau`
 - **GitHub**: [@qybgh](https://github.com/qybgh) · **Live Demo**: [https://pinn.luoran.cc](https://pinn.luoran.cc)
 
 ## License
 
 [Apache-2.0](LICENSE) + [OFL-1.1](design/fonts/OFL-JetBrains-Mono.txt) (see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)).
+
+For use of the project name and original signal logo, see [TRADEMARK.md](TRADEMARK.md).

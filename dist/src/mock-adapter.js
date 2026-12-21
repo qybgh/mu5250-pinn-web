@@ -2139,6 +2139,16 @@
         repoLink.style.textDecoration = 'none';
         footer.appendChild(repoLink);
       }
+      var trademarkLink = document.getElementById('pinn-demo-trademark-link');
+      if (!trademarkLink) {
+        trademarkLink = document.createElement('a');
+        trademarkLink.id = 'pinn-demo-trademark-link';
+        trademarkLink.className = 'demo-author-trigger';
+        trademarkLink.href = './trademark.html';
+        repoLink.after(trademarkLink);
+      }
+      var label = tx('品牌与商标声明', 'Brand & Trademark');
+      if (trademarkLink.textContent !== label) trademarkLink.textContent = label;
     }
     return badge;
   }

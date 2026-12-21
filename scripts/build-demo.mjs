@@ -52,7 +52,10 @@ export async function buildDemoDist(outRoot, basePrefix = './') {
     '<script src="./src/mock-adapter.js?v=' + mockHash + '" data-pinn-demo-modal="1" defer></script>\n  $1'
   );
 
+  let notice = await fsp.readFile(path.join(outRoot, 'web/trademark.html'), 'utf8');
+  html = html.replace('</head>', '  <style>#pinn-demo-trademark-link { text-decoration: none; }</style>\n</head>');
   if (basePrefix !== './') {
+    notice = notice.replaceAll('href="./', 'href="' + basePrefix);
     html = html
       .replace(/href="\.\/(favicon\.svg|assets\/|src\/)/g, 'href="' + basePrefix + '$1')
       .replace(/src="\.\/(assets\/|src\/)/g, 'src="' + basePrefix + '$1');
@@ -66,6 +69,7 @@ export async function buildDemoDist(outRoot, basePrefix = './') {
     }
   }
 
+  await fsp.writeFile(path.join(dist, 'trademark.html'), notice, 'utf8');
   await fsp.writeFile(path.join(dist, 'index.html'), html, 'utf8');
   await fsp.writeFile(path.join(dist, '.nojekyll'), '', 'utf8');
   return dist;

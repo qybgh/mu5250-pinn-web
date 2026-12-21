@@ -169,6 +169,7 @@ mu5250-pinn-web/
 
 ## 开源许可与仓库边界
 
+- 项目名称与原创信号徽标的使用规则见 [TRADEMARK.md](TRADEMARK.md)。
 - **本仓库开源协议**：`Apache-2.0`（`design/`、`web/`、`dist/`）+ `OFL-1.1`（自托管 `JetBrains Mono` 字体，详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。
 - **清晰分层边界**：本仓库严格聚焦 **Layer 3 纯前端 UI、设计系统与交互演示沙盒**，包含自动化合规门禁（`export-manifest.json` 全量校验），绝不包含任何设备私有数据、签名私钥、闭源基带或第三方受限源码。
 
