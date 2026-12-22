@@ -1,0 +1,512 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * OpenWrt-PINN Interactive Screen Studio — Hardware Chassis & UX Enhancement Layer
+ */
+
+/* 1. iOS Dynamic Island / Safe-Area Inset Protection & Grid Overflow Guard */
+.wb-shell {
+  padding-top: max(16px, calc(env(safe-area-inset-top) + 10px));
+  padding-bottom: max(20px, env(safe-area-inset-bottom));
+  padding-left: max(18px, env(safe-area-inset-left));
+  padding-right: max(18px, env(safe-area-inset-right));
+}
+
+.wb-panel,
+.wb-stage {
+  min-width: 0;
+}
+
+@media (max-width: 1140px) {
+  .wb-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .wb-shell {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}
+
+/* 2. Hide Internal Developer Debug Controls & Raw Field Inspector */
+#btnToggle565,
+#deviceResTag,
+#chkRgb565,
+#chkRedact,
+.wb-toggle-list,
+.wb-switch-row.is-hidden-debug,
+.wb-section.is-hidden-debug,
+.wb-section:has(#secInspectTitle) {
+  display: none !important;
+}
+
+/* 3. Realistic 3D Handheld 5G Pocket Router Hardware Chassis */
+.wb-stage {
+  position: relative;
+  padding: 14px 4px 18px;
+}
+
+.device-stage-wrap {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  max-width: 100%;
+}
+
+.device-stage-wrap::before {
+  content: "";
+  position: absolute;
+  inset: -14px -4px;
+  border-radius: 48px;
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    rgba(132, 178, 240, 0.12) 0%,
+    rgba(30, 40, 62, 0.05) 52%,
+    rgba(0, 0, 0, 0) 75%
+  );
+  pointer-events: none;
+  z-index: 0;
+}
+
+.device-chassis {
+  position: relative;
+  z-index: 1;
+  width: 350px;
+  max-width: 100%;
+  padding: 15px 13px 19px;
+  border-radius: 34px;
+  border: 2px solid transparent;
+  /* Dual-layer matte titanium faceplate + CNC chamfered metallic mid-frame */
+  background:
+    radial-gradient(
+      125% 80% at 18% 5%,
+      rgba(255, 255, 255, 0.075) 0%,
+      rgba(255, 255, 255, 0) 48%
+    ) padding-box,
+    linear-gradient(
+      162deg,
+      #2b313f 0%,
+      #1c212c 34%,
+      #131720 70%,
+      #0d1017 100%
+    ) padding-box,
+    linear-gradient(
+      146deg,
+      #7c879c 0%,
+      #495264 22%,
+      #2b313e 52%,
+      #586378 78%,
+      #222733 100%
+    ) border-box;
+  box-shadow:
+    0 0 0 1px rgba(7, 9, 14, 0.94),
+    0 1px 0 1.5px rgba(255, 255, 255, 0.07),
+    0 14px 28px -6px rgba(0, 0, 0, 0.62),
+    0 34px 68px -12px rgba(0, 0, 0, 0.8),
+    0 56px 110px -20px rgba(3, 6, 14, 0.88),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.28),
+    inset 1px 0 1px rgba(255, 255, 255, 0.12),
+    inset -1px 0 1.5px rgba(0, 0, 0, 0.56),
+    inset 0 -2.5px 3.5px rgba(0, 0, 0, 0.82);
+  transition: box-shadow 0.28s ease;
+}
+
+/* Micro-grain bead-blasted matte surface sheen */
+.device-chassis::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: 32px;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(
+      135deg,
+      rgba(255, 255, 255, 0.014) 0px,
+      rgba(255, 255, 255, 0.014) 1px,
+      rgba(0, 0, 0, 0.016) 1px,
+      rgba(0, 0, 0, 0.016) 2px
+    );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.035);
+}
+
+/* Bottom USB-C machined port recess hint */
+.device-chassis::after {
+  content: "";
+  position: absolute;
+  bottom: 3.5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 34px;
+  height: 4px;
+  border-radius: 999px;
+  pointer-events: none;
+  background: linear-gradient(180deg, #06080c 0%, #191e29 100%);
+  box-shadow:
+    inset 0 1px 1.5px rgba(0, 0, 0, 0.95),
+    0 0.7px 0 rgba(255, 255, 255, 0.16);
+}
+
+@media (max-width: 420px) {
+  .device-chassis {
+    width: 348px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+}
+
+/* 4. Top Bezel: Recessed Breathing LED + Micro-Carved Acoustic Bar & Ambient Lens */
+.device-bezel-top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 320px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 8px 9px;
+}
+
+.device-bezel-top::before {
+  content: "";
+  width: 46px;
+  height: 4px;
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      #080a0f 0px,
+      #080a0f 2px,
+      #181d27 2px,
+      #181d27 3.5px
+    );
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.95),
+    0 0.8px 0 rgba(255, 255, 255, 0.14);
+}
+
+.device-bezel-top::after {
+  content: "";
+  width: 5.5px;
+  height: 5.5px;
+  margin-left: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #2d4264 0%, #0b1019 68%, #05070b 100%);
+  box-shadow:
+    inset 0 0.8px 1px rgba(132, 178, 240, 0.3),
+    0 0 0 1.2px rgba(0, 0, 0, 0.9),
+    0 0.5px 0 rgba(255, 255, 255, 0.1);
+}
+
+@keyframes pinnChassisLedBreathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 2px rgba(5, 7, 11, 0.92),
+      0 0 0 2.8px rgba(255, 255, 255, 0.08),
+      0 0 7px 1px rgba(88, 214, 141, 0.46);
+    filter: brightness(0.96);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2px rgba(5, 7, 11, 0.92),
+      0 0 0 2.8px rgba(255, 255, 255, 0.08),
+      0 0 12px 2.2px rgba(88, 214, 141, 0.78);
+    filter: brightness(1.08);
+  }
+}
+
+.device-led {
+  position: absolute;
+  left: 10px;
+  top: 3px;
+  width: 7.5px;
+  height: 7.5px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 34%, #c4ffda 0%, #58d68d 52%, #1d8348 100%);
+  box-shadow:
+    0 0 0 2px rgba(5, 7, 11, 0.92),
+    0 0 0 2.8px rgba(255, 255, 255, 0.08),
+    0 0 9px 1.5px rgba(88, 214, 141, 0.62);
+  animation: pinnChassisLedBreathe 3.2s ease-in-out infinite;
+  transition: background 0.25s ease, box-shadow 0.25s ease, opacity 0.25s ease;
+}
+
+.device-led.is-sleeping,
+.device-chassis.is-screen-off .device-led {
+  animation: none;
+  background: radial-gradient(circle at 38% 35%, #464e5f 0%, #252a35 72%, #151820 100%);
+  box-shadow:
+    0 0 0 2px rgba(5, 7, 11, 0.95),
+    0 0 0 2.8px rgba(255, 255, 255, 0.05),
+    inset 0 1px 1.5px rgba(0, 0, 0, 0.78);
+  filter: none;
+}
+
+/* 5. Inner 2.5D Black Optical Cover Glass & Diagonal Specular Reflection */
+.device-screen-frame {
+  position: relative;
+  width: 320px;
+  height: 480px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #030508;
+  box-shadow:
+    0 0 0 3.5px #06080d,
+    0 0 0 4.5px rgba(255, 255, 255, 0.1),
+    0 0 0 6px rgba(0, 0, 0, 0.9),
+    0 8px 20px rgba(0, 0, 0, 0.65);
+}
+
+.device-screen-frame::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    132deg,
+    rgba(255, 255, 255, 0.082) 0%,
+    rgba(255, 255, 255, 0.028) 20%,
+    rgba(255, 255, 255, 0.004) 40%,
+    rgba(255, 255, 255, 0) 56%,
+    rgba(176, 206, 255, 0.02) 100%
+  );
+  box-shadow:
+    inset 0 1px 0.6px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+  transition: opacity 0.28s ease;
+}
+
+.device-chassis.is-screen-off .device-screen-frame::after {
+  opacity: 0.58;
+}
+
+#screenCanvas {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 320px;
+  height: 480px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.device-bezel-bot {
+  width: 320px;
+  max-width: 100%;
+  padding: 12px 4px 2px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.45;
+  color: rgba(156, 165, 184, 0.78);
+}
+
+/* 6. Right-Side Protruding 3D Knurled Metallic Physical Power Key (outside canvas bounds) */
+.device-pwr-key {
+  position: absolute;
+  right: -28px;
+  top: 108px;
+  width: 32px;
+  height: 74px;
+  padding: 0 4px 0 0;
+  margin: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  box-shadow: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  cursor: pointer;
+  z-index: 6;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform: none;
+}
+
+.device-pwr-key:active,
+.device-pwr-key.is-held,
+.device-pwr-key.is-pressed {
+  transform: none;
+}
+
+.device-pwr-cap {
+  position: relative;
+  display: block;
+  width: 10px;
+  height: 62px;
+  border-radius: 2px 6px 6px 2px;
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.095) 0px,
+      rgba(255, 255, 255, 0.095) 1px,
+      rgba(0, 0, 0, 0.25) 1px,
+      rgba(0, 0, 0, 0.25) 2.5px
+    ),
+    linear-gradient(
+      180deg,
+      #6f7b91 0%,
+      #464f61 22%,
+      #2d3442 52%,
+      #4c566a 80%,
+      #252b37 100%
+    );
+  border: 1px solid rgba(10, 13, 20, 0.9);
+  border-left: none;
+  box-shadow:
+    2.5px 4px 10px rgba(0, 0, 0, 0.64),
+    1px 1px 3px rgba(0, 0, 0, 0.5),
+    inset -1.2px 0 0.6px rgba(255, 255, 255, 0.4),
+    inset 0 1.2px 0.8px rgba(255, 255, 255, 0.28),
+    inset 0 -1.2px 1px rgba(0, 0, 0, 0.72);
+  transition:
+    transform 0.09s cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 0.09s ease,
+    filter 0.14s ease;
+}
+
+.device-pwr-cap::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 16px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f38e60 0%, #dc5b2b 100%);
+  box-shadow: 0 0 5px rgba(232, 92, 42, 0.48);
+  pointer-events: none;
+}
+
+.device-pwr-key:hover .device-pwr-cap {
+  filter: brightness(1.1);
+}
+
+.device-pwr-key:focus-visible {
+  outline: none;
+}
+
+.device-pwr-key:focus-visible .device-pwr-cap {
+  box-shadow:
+    0 0 0 2px rgba(132, 178, 240, 0.85),
+    2.5px 4px 10px rgba(0, 0, 0, 0.64),
+    inset -1.2px 0 0.6px rgba(255, 255, 255, 0.4);
+}
+
+.device-pwr-key:active .device-pwr-cap,
+.device-pwr-key.is-pressed .device-pwr-cap,
+.device-pwr-key.is-held .device-pwr-cap {
+  transform: translateX(-2px);
+  box-shadow:
+    0.5px 1.5px 4px rgba(0, 0, 0, 0.54),
+    inset -0.8px 0 0.5px rgba(255, 255, 255, 0.24),
+    inset 0 1px 0.8px rgba(255, 255, 255, 0.18),
+    inset 0 -1px 1px rgba(0, 0, 0, 0.78);
+}
+
+/* 7. Tactile Side Power Key Guided Callout Badge */
+.device-pwr-hint {
+  position: absolute;
+  z-index: 5;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 11px;
+  background: rgba(18, 22, 31, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--wb-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  transition: border-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
+}
+
+.device-pwr-hint strong {
+  color: var(--wb-text);
+  font-weight: 600;
+}
+
+.pwr-hint-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: #eb6f42;
+  box-shadow: 0 0 6px rgba(235, 111, 66, 0.7);
+}
+
+.device-pwr-key:hover ~ .device-pwr-hint,
+.device-pwr-key.is-pressed ~ .device-pwr-hint,
+.device-pwr-key.is-held ~ .device-pwr-hint {
+  border-color: rgba(235, 111, 66, 0.55);
+  color: var(--wb-text);
+}
+
+@media (min-width: 1280px) {
+  .device-pwr-hint {
+    left: calc(100% + 18px);
+    top: 112px;
+    width: 132px;
+    align-items: flex-start;
+    padding: 7px 10px;
+  }
+  .device-pwr-hint::before {
+    content: "";
+    position: absolute;
+    left: -10px;
+    top: 27px;
+    width: 9px;
+    height: 1.5px;
+    background: linear-gradient(90deg, rgba(235, 111, 66, 0.78), rgba(255, 255, 255, 0.2));
+  }
+  .pwr-hint-dot {
+    margin-top: 5px;
+  }
+  .pwr-hint-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .pwr-hint-sep,
+  .pwr-hint-arrow {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  .device-chassis {
+    margin-top: 32px;
+  }
+  .device-pwr-hint {
+    right: 0;
+    top: -34px;
+    max-width: min(348px, calc(100vw - 26px));
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pwr-hint-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pwr-hint-arrow {
+    color: #eb6f42;
+    font-weight: 700;
+    font-size: 12px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+}
