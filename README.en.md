@@ -72,12 +72,12 @@ Open in any browser with instant login-free entry and 10 synthetic redacted scen
 | Group | Route | Capabilities |
 | :--- | :--- | :--- |
 | **Core (6)** | `#overview` | Live signal & carrier overview, real-time throughput, data quota, battery & thermal status, and connected client summary |
-| | `#cellular` | 5G-A / 5G+ / 4G+ signal & carrier metrics, band/cell locking, manual network selection, and dual-SIM switching |
+| | `#cellular` | 5G-A / 5G+ / 4G+ signal & carrier metrics, band/cell locking, manual network selection, APN profile management, and dual-SIM switching |
 | | `#network` | Full Throughput / Smart Auto / Low Latency mode switcher with live status feedback and latency monitoring |
-| | `#wifi` | Multi-band management (2.4G / 5G / Guest), band steering, Wi-Fi QR sharing, NFC tap-to-connect, region & advanced options |
+| | `#wifi` | Multi-band management (2.4G / 5G / Guest), band steering, Wi-Fi QR sharing, NFC tap-to-connect, region & RF enhancement options |
 | | `#clients` | Online/offline device list, traffic counters, access control & aliases, and 15-second sensitive-data auto-masking |
 | | `#messages` | SMS send/receive, full-inbox alerts & archiving, and message forwarding setup (Webhook / Bark / WeCom / Feishu / Telegram) |
-| **System (3)** | `#device` | Direct power mode, reverse charging, USB mode, performance & thermal balance, screen lock settings, and safe reboot/poweroff |
+| **System (3)** | `#device` | Direct power mode, reverse charging, USB mode, performance & thermal policy management, screen lock settings, and safe reboot/poweroff |
 | | `#theme` | Live preview of 3 optical materials × 5 sculptural wallpapers, Dark/Light/System polarity, Reduced Transparency, and language preference |
 | | `#maintenance` | Version & changelog viewer, system self-check, interface mode switch, secure connection guide, and redacted diagnostics export |
 
