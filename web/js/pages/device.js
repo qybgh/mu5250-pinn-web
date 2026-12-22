@@ -19,11 +19,24 @@
     "idle_dynamic", "sw_net_boost", "balanced", "performance", "powersave",
     "battery_fallback", "thermal_guard", "unavailable", "degraded",
   ];
+  const VALID_THERMAL_PROFILES = ["cool", "stock", "performance", "custom"];
+  const VALID_CHARGE_STATES = ["stock", "limited", "direct_bypass", "degraded", "unavailable"];
+  const THERMAL_PRESET_TARGETS = {
+    cool: { cpu_trip_c: 68, battery_trip_c: 40, rf_offset_c: -5, charge_limit: 4 },
+    stock: { cpu_trip_c: 75, battery_trip_c: 44, rf_offset_c: 0, charge_limit: 0 },
+    performance: { cpu_trip_c: 80, battery_trip_c: 46, rf_offset_c: 5, charge_limit: 0 },
+  };
 
   let usbDebounceUntil = 0;
   let activePinCleanup = null;
+  let activeThermalModalCleanup = null;
+  let thermalModalGen = 0;
   let cpuAdvOpen = false;
   let cpuAdvDraft = null;
+  let thermalCustomOpen = false;
+  let thermalCustomCollapsed = false;
+  let thermalSegPreviewCustom = false;
+  let thermalCustomDraft = null;
   let cpuHashWatcherBound = false;
   let cpuSessionGen = 0;
   const subscribedCpuApis = typeof WeakSet === "function" ? new WeakSet() : new Set();
@@ -34,14 +47,64 @@
     return raw === "device";
   }
 
+  function isLiveOffline(Api, ctx) {
+    const liveSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+    if (liveSt && typeof liveSt.offlineActive === "boolean") return liveSt.offlineActive;
+    return Boolean(ctx && ctx.apiState && ctx.apiState.offlineActive === true);
+  }
+
+  function canSubmitThermalNow(Api, ctx, reqSessionGen) {
+    if (reqSessionGen !== undefined && reqSessionGen !== cpuSessionGen) return false;
+    if (!isDeviceHash()) return false;
+    const liveSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+    if ((liveSt && liveSt.authenticated === false) || (ctx && ctx.apiState && ctx.apiState.authenticated === false)) {
+      return false;
+    }
+    if (isLiveOffline(Api, ctx)) return false;
+    return true;
+  }
+
+  function dismissThermalRiskModal() {
+    thermalModalGen += 1;
+    const closeFn = activeThermalModalCleanup;
+    activeThermalModalCleanup = null;
+    if (typeof closeFn === "function") {
+      closeFn();
+    }
+  }
+
   function resetCpuDraft() {
     cpuAdvDraft = null;
     cpuAdvOpen = false;
   }
 
+  function resetThermalDraft() {
+    thermalCustomDraft = null;
+    thermalCustomOpen = false;
+    thermalCustomCollapsed = false;
+    thermalSegPreviewCustom = false;
+  }
+
   function invalidateCpuSession() {
     cpuSessionGen += 1;
+    dismissThermalRiskModal();
     resetCpuDraft();
+    resetThermalDraft();
+  }
+
+  function syncPageDirtyAttr(rootEl, ctx) {
+    const anyDirty = Boolean(
+      (cpuAdvDraft && cpuAdvDraft.dirty) ||
+      (thermalCustomDraft && thermalCustomDraft.dirty)
+    );
+    if (anyDirty) {
+      if (rootEl && rootEl.dataset) rootEl.dataset.dirty = "true";
+      if (rootEl && typeof rootEl.setAttribute === "function") rootEl.setAttribute("data-dirty", "true");
+      if (ctx && typeof ctx.markDirty === "function") ctx.markDirty();
+    } else {
+      if (rootEl && rootEl.dataset) delete rootEl.dataset.dirty;
+      if (rootEl && typeof rootEl.removeAttribute === "function") rootEl.removeAttribute("data-dirty");
+    }
   }
 
   function ensureCpuRouteLeaveWatcher() {
@@ -49,7 +112,9 @@
     cpuHashWatcherBound = true;
     window.addEventListener("hashchange", () => {
       if (!isDeviceHash()) {
+        dismissThermalRiskModal();
         resetCpuDraft();
+        resetThermalDraft();
       }
     });
   }
@@ -157,6 +222,199 @@
     return Number(s);
   }
 
+  function parseSignedIntStrict(raw) {
+    const s = String(raw ?? "").trim();
+    if (!/^-?\d+$/.test(s) || s === "-0" || /^-?0\d+$/.test(s)) return NaN;
+    return Number(s);
+  }
+
+  function fmtSignedOffsetC(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return "—";
+    return n > 0 ? `+${n}°C` : `${n}°C`;
+  }
+
+  function normalizeThermal(rawThermal) {
+    const hasThermal = Boolean(rawThermal && typeof rawThermal === "object" && !Array.isArray(rawThermal));
+    const raw = hasThermal ? rawThermal : {};
+    const available = Boolean(hasThermal && raw.available === true);
+    const profile = available && VALID_THERMAL_PROFILES.includes(raw.profile) ? raw.profile : "";
+    const suspended = Boolean(available && raw.suspended === true);
+    const degraded = Boolean(available && raw.degraded === true);
+
+    const cpuTripMin = available && Number.isInteger(raw.cpu_trip_min_c) ? raw.cpu_trip_min_c : 60;
+    const cpuTripMax = available && Number.isInteger(raw.cpu_trip_max_c) ? raw.cpu_trip_max_c : 85;
+    const cpuDefaultTrip = available && Number.isInteger(raw.cpu_default_trip_c) ? raw.cpu_default_trip_c : 75;
+    const cpuHyst = available && Number.isInteger(raw.cpu_hyst_c) && raw.cpu_hyst_c > 0 ? raw.cpu_hyst_c : 7;
+    const cpuTrip = available && Number.isInteger(raw.cpu_trip_c) ? raw.cpu_trip_c : cpuDefaultTrip;
+    const cpuGuardActive = Boolean(available && raw.cpu_guard_active === true);
+
+    const batTripMin = available && Number.isInteger(raw.battery_trip_min_c) ? raw.battery_trip_min_c : 38;
+    const batTripMax = available && Number.isInteger(raw.battery_trip_max_c) ? raw.battery_trip_max_c : 48;
+    const batDefaultTrip = available && Number.isInteger(raw.battery_default_trip_c) ? raw.battery_default_trip_c : 44;
+    const batHyst = available && Number.isInteger(raw.battery_hyst_c) && raw.battery_hyst_c > 0 ? raw.battery_hyst_c : 3;
+    const batTrip = available && Number.isInteger(raw.battery_trip_c) ? raw.battery_trip_c : batDefaultTrip;
+
+    const rfOffsetMin = available && Number.isInteger(raw.rf_offset_min_c) ? raw.rf_offset_min_c : -10;
+    const rfOffsetMax = available && Number.isInteger(raw.rf_offset_max_c) ? raw.rf_offset_max_c : 10;
+    const rfOffset = available && Number.isInteger(raw.rf_offset_c) ? raw.rf_offset_c : 0;
+    const rfWritable = Boolean(available && raw.rf_writable === true);
+    const rfZoneCount = available && Number.isInteger(raw.rf_zone_count) && raw.rf_zone_count >= 0 ? raw.rf_zone_count : 0;
+
+    const paTempKnown = Boolean(available && raw.pa_temp_known === true && raw.pa_temp_c != null && Number.isFinite(Number(raw.pa_temp_c)));
+    const paTemp = paTempKnown ? Number(raw.pa_temp_c) : null;
+    const chassisTempKnown = Boolean(available && raw.chassis_temp_known === true && raw.chassis_temp_c != null && Number.isFinite(Number(raw.chassis_temp_c)));
+    const chassisTemp = chassisTempKnown ? Number(raw.chassis_temp_c) : null;
+    const chargerTempKnown = Boolean(available && raw.charger_temp_known === true && raw.charger_temp_c != null && Number.isFinite(Number(raw.charger_temp_c)));
+    const chargerTemp = chargerTempKnown ? Number(raw.charger_temp_c) : null;
+
+    const cleanTrips = (arr) => (available && Array.isArray(arr)
+      ? arr.filter((n) => Number.isFinite(Number(n))).map(Number)
+      : []);
+    const paTripBase = cleanTrips(raw.pa_trip_base_c);
+    const paTripLive = cleanTrips(raw.pa_trip_live_c);
+    const chassisTripBase = cleanTrips(raw.chassis_trip_base_c);
+    const chassisTripLive = cleanTrips(raw.chassis_trip_live_c);
+
+    const rfThrottleKnown = Boolean(available && raw.rf_throttle_known === true);
+    const rfThrottled = Boolean(rfThrottleKnown && raw.rf_throttled === true);
+    const rfThrottleCur = rfThrottleKnown && Number.isInteger(raw.rf_throttle_cur) && raw.rf_throttle_cur >= 0
+      ? raw.rf_throttle_cur : null;
+    const rfThrottleMax = rfThrottleKnown && Number.isInteger(raw.rf_throttle_max) && raw.rf_throttle_max > 0
+      ? raw.rf_throttle_max : null;
+
+    const chargeLimitKnown = Boolean(available && raw.charge_limit_known === true);
+    const chargeLimitMax = chargeLimitKnown && Number.isInteger(raw.charge_limit_max) && raw.charge_limit_max >= 0
+      ? Math.min(raw.charge_limit_max, 10) : 10;
+    const chargeLimit = available && Number.isInteger(raw.charge_limit) && raw.charge_limit >= 0
+      ? Math.min(raw.charge_limit, 10) : 0;
+    const chargeLimitCur = chargeLimitKnown && Number.isInteger(raw.charge_limit_cur) && raw.charge_limit_cur >= 0
+      ? raw.charge_limit_cur : null;
+    const chargeState = available && chargeLimitKnown && VALID_CHARGE_STATES.includes(raw.charge_state)
+      ? raw.charge_state : "unavailable";
+
+    const wifiThrottleKnown = Boolean(available && raw.wifi_throttle_known === true);
+    const wifiThrottled = Boolean(wifiThrottleKnown && raw.wifi_throttled === true);
+    const wifiThrottleCur = wifiThrottleKnown && Number.isInteger(raw.wifi_throttle_cur) && raw.wifi_throttle_cur >= 0
+      ? raw.wifi_throttle_cur : null;
+    const wifiThrottleMax = wifiThrottleKnown && Number.isInteger(raw.wifi_throttle_max) && raw.wifi_throttle_max > 0
+      ? raw.wifi_throttle_max : null;
+
+    const hwCriticalKnown = Boolean(
+      available && raw.hw_critical_known === true &&
+      Number.isInteger(raw.hw_critical_c) && raw.hw_critical_c > 0
+    );
+    const hwCriticalLocked = Boolean(hwCriticalKnown && raw.hw_critical_locked === true);
+    const hwCriticalC = hwCriticalKnown ? raw.hw_critical_c : null;
+
+    const isRelaxed = Boolean(
+      available && (
+        raw.is_relaxed === true ||
+        profile === "performance" ||
+        cpuTrip > cpuDefaultTrip ||
+        batTrip > batDefaultTrip ||
+        rfOffset > 0
+      )
+    );
+    const anyThrottled = Boolean(
+      available && (
+        raw.any_throttled === true ||
+        cpuGuardActive ||
+        rfThrottled ||
+        (chargeLimitKnown && chargeState === "limited" && chargeLimitCur > 0) ||
+        wifiThrottled
+      )
+    );
+
+    return {
+      present: hasThermal,
+      available,
+      profile,
+      is_relaxed: isRelaxed,
+      degraded,
+      suspended,
+      cpu_trip_c: cpuTrip,
+      cpu_hyst_c: cpuHyst,
+      cpu_default_trip_c: cpuDefaultTrip,
+      cpu_trip_min_c: cpuTripMin,
+      cpu_trip_max_c: cpuTripMax,
+      cpu_guard_active: cpuGuardActive,
+      battery_trip_c: batTrip,
+      battery_hyst_c: batHyst,
+      battery_default_trip_c: batDefaultTrip,
+      battery_trip_min_c: batTripMin,
+      battery_trip_max_c: batTripMax,
+      rf_offset_c: rfOffset,
+      rf_offset_min_c: rfOffsetMin,
+      rf_offset_max_c: rfOffsetMax,
+      rf_writable: rfWritable,
+      rf_zone_count: rfZoneCount,
+      pa_temp_known: paTempKnown,
+      pa_temp_c: paTemp,
+      chassis_temp_known: chassisTempKnown,
+      chassis_temp_c: chassisTemp,
+      charger_temp_known: chargerTempKnown,
+      charger_temp_c: chargerTemp,
+      pa_trip_base_c: paTripBase,
+      pa_trip_live_c: paTripLive,
+      chassis_trip_base_c: chassisTripBase,
+      chassis_trip_live_c: chassisTripLive,
+      rf_throttle_known: rfThrottleKnown,
+      rf_throttled: rfThrottled,
+      rf_throttle_cur: rfThrottleCur,
+      rf_throttle_max: rfThrottleMax,
+      charge_limit_known: chargeLimitKnown,
+      charge_limit: chargeLimit,
+      charge_limit_cur: chargeLimitCur,
+      charge_limit_max: chargeLimitMax,
+      charge_state: chargeState,
+      wifi_throttle_known: wifiThrottleKnown,
+      wifi_throttled: wifiThrottled,
+      wifi_throttle_cur: wifiThrottleCur,
+      wifi_throttle_max: wifiThrottleMax,
+      hw_critical_known: hwCriticalKnown,
+      hw_critical_locked: hwCriticalLocked,
+      hw_critical_c: hwCriticalC,
+      any_throttled: anyThrottled,
+    };
+  }
+
+  function extractThermalCustomBase(th) {
+    return {
+      cpu_trip_c: th.cpu_trip_c,
+      battery_trip_c: th.battery_trip_c,
+      rf_offset_c: th.rf_offset_c,
+      charge_limit: th.charge_limit,
+    };
+  }
+
+  function sameThermalCustomBase(a, b) {
+    if (!a || !b) return false;
+    return (
+      a.cpu_trip_c === b.cpu_trip_c &&
+      a.battery_trip_c === b.battery_trip_c &&
+      a.rf_offset_c === b.rf_offset_c &&
+      a.charge_limit === b.charge_limit
+    );
+  }
+
+  function mergeThermalReadbackIntoSnapshot(targetSnap, th, cf, nextRev) {
+    if (!targetSnap || typeof targetSnap !== "object") return;
+    targetSnap.device = (targetSnap.device && typeof targetSnap.device === "object") ? targetSnap.device : {};
+    if (th && typeof th === "object" && !Array.isArray(th)) {
+      targetSnap.device.thermal = th;
+      if (typeof th.rf_throttle_known === "boolean") {
+        targetSnap.device.rf_throttle_known = th.rf_throttle_known;
+        targetSnap.device.rf_throttled = Boolean(th.rf_throttle_known && th.rf_throttled);
+      }
+    }
+    if (cf && typeof cf === "object" && !Array.isArray(cf)) {
+      mergeCpuReadbackIntoSnapshot(targetSnap, cf, nextRev);
+    } else if (typeof nextRev === "number") {
+      targetSnap.rev = nextRev;
+    }
+  }
+
   function cpuReasonTone(reason, boostActive) {
     if (!reason) return "";
     if (reason === "thermal_guard" || reason === "unavailable" || reason === "degraded") return "warn";
@@ -198,16 +456,8 @@
 
     const cpu = normalizeCpuFreq(dev.cpu_freq, dev);
 
-    const markPageDirty = () => {
-      if (rootEl && rootEl.dataset) rootEl.dataset.dirty = "true";
-      if (rootEl && typeof rootEl.setAttribute === "function") rootEl.setAttribute("data-dirty", "true");
-      if (typeof ctx.markDirty === "function") ctx.markDirty();
-    };
-
-    const clearPageDirty = () => {
-      if (rootEl && rootEl.dataset) delete rootEl.dataset.dirty;
-      if (rootEl && typeof rootEl.removeAttribute === "function") rootEl.removeAttribute("data-dirty");
-    };
+    const markPageDirty = () => syncPageDirtyAttr(rootEl, ctx);
+    const clearPageDirty = () => syncPageDirtyAttr(rootEl, ctx);
 
     const initMinKhz = cpu.min_khz > 0 && cpu.available_khz.includes(cpu.min_khz) ? cpu.min_khz : 0;
     const initMaxKhz = cpu.max_khz > 0 && cpu.available_khz.includes(cpu.max_khz) ? cpu.max_khz : 0;
@@ -297,6 +547,12 @@
       if (cpuAdvDraft && cpuAdvDraft.dirty && draftWasAligned) {
         if (sameCpuAdvBase(cpuAdvDraft.baseValues, normAfter)) {
           cpuAdvDraft.baseRev = adoptedRev;
+        }
+      }
+      if (thermalCustomDraft && thermalCustomDraft.dirty && thermalCustomDraft.baseRev === preRev) {
+        const normTh = normalizeThermal(snap.device && snap.device.thermal);
+        if (sameThermalCustomBase(thermalCustomDraft.baseValues, normTh)) {
+          thermalCustomDraft.baseRev = adoptedRev;
         }
       }
       return normAfter;
@@ -730,6 +986,1096 @@
     ]);
   }
 
+  function openThermalRiskModal(UI, I18n, stockSpec, targetSpec, modalOpts, onConfirm, onCancel) {
+    const { el, openModal } = UI;
+    const t = I18n.t;
+    const opts = modalOpts || {};
+    dismissThermalRiskModal();
+    const myModalGen = thermalModalGen;
+    let settled = false;
+    let close = () => {};
+
+    const fmtCharge = (lv) => (lv === 0
+      ? t("device.thermalChargeStock")
+      : t("device.thermalChargeLevel", { lv }));
+
+    const rows = [
+      {
+        label: t("device.thermalRiskRowCpu"),
+        stock: `${stockSpec.cpu_trip_c}°C`,
+        target: `${targetSpec.cpu_trip_c}°C`,
+        relaxed: targetSpec.cpu_trip_c > stockSpec.cpu_trip_c,
+      },
+      {
+        label: t("device.thermalRiskRowBat"),
+        stock: `${stockSpec.battery_trip_c}°C`,
+        target: `${targetSpec.battery_trip_c}°C`,
+        relaxed: targetSpec.battery_trip_c > stockSpec.battery_trip_c,
+      },
+      {
+        label: t("device.thermalRiskRowRf"),
+        stock: fmtSignedOffsetC(stockSpec.rf_offset_c),
+        target: fmtSignedOffsetC(targetSpec.rf_offset_c),
+        relaxed: targetSpec.rf_offset_c > stockSpec.rf_offset_c,
+      },
+      {
+        label: t("device.thermalRiskRowCharge"),
+        stock: fmtCharge(stockSpec.charge_limit),
+        target: fmtCharge(targetSpec.charge_limit),
+        relaxed: false,
+      },
+    ];
+
+    let checkInp = null;
+    const confirmBtn = el("button", {
+      type: "button",
+      className: "btn btn-danger",
+      disabled: true,
+      text: t("device.thermalRiskConfirmBtn"),
+      onClick: async () => {
+        if (myModalGen !== thermalModalGen) return;
+        if (!checkInp || !checkInp.checked) return;
+        if (typeof opts.canConfirm === "function" && !opts.canConfirm()) {
+          settled = true;
+          close();
+          if (typeof opts.onBlocked === "function") opts.onBlocked();
+          return;
+        }
+        settled = true;
+        const okToClose = await onConfirm();
+        if (okToClose !== false && myModalGen === thermalModalGen) close();
+      },
+    });
+
+    checkInp = el("input", {
+      type: "checkbox",
+      className: "thermal-risk-check-input",
+      checked: false,
+      "aria-label": t("device.thermalRiskCheck"),
+      onChange: (ev) => {
+        if (myModalGen !== thermalModalGen) return;
+        const checked = Boolean(ev && ev.currentTarget ? ev.currentTarget.checked : checkInp.checked);
+        confirmBtn.disabled = !checked;
+      },
+    });
+
+    const table = el("table", { className: "thermal-risk-table num-tabular" }, [
+      el("thead", {}, [
+        el("tr", {}, [
+          el("th", { text: t("device.thermalRiskColItem") }),
+          el("th", { text: t("device.thermalRiskColStock") }),
+          el("th", { text: t("device.thermalRiskColTarget") }),
+        ]),
+      ]),
+      el("tbody", {}, rows.map((r) => el("tr", {}, [
+        el("td", { text: r.label }),
+        el("td", { text: r.stock }),
+        el("td", {
+          className: r.relaxed ? "thermal-risk-target is-relaxed" : "thermal-risk-target",
+          text: `${r.stock} → ${r.target}`,
+        }),
+      ]))),
+    ]);
+
+    const riskDescText = opts.hwLockVerified
+      ? t("device.thermalRiskDescLocked", { temp: opts.hwCriticalC })
+      : t("device.thermalRiskDesc");
+
+    const body = el("div", { style: "display:flex;flex-direction:column;gap:14px" }, [
+      el("div", { className: "notice danger" }, [
+        el("span", { text: riskDescText }),
+      ]),
+      table,
+      el("label", { className: "thermal-risk-check" }, [
+        checkInp,
+        el("span", { text: t("device.thermalRiskCheck") }),
+      ]),
+    ]);
+
+    close = openModal({
+      title: t("device.thermalRiskTitle"),
+      body,
+      actions: [
+        el("button", {
+          type: "button",
+          className: "btn",
+          text: t("common.cancel"),
+          onClick: () => close(),
+        }),
+        confirmBtn,
+      ],
+      onClose: () => {
+        if (activeThermalModalCleanup === close) {
+          activeThermalModalCleanup = null;
+        }
+        if (!settled && myModalGen === thermalModalGen && typeof onCancel === "function") {
+          onCancel();
+        }
+      },
+    });
+    activeThermalModalCleanup = close;
+
+    return close;
+  }
+
+  function buildThermalPanel(rootEl, dev, snap, ctx) {
+    const UI = window.PinnUI;
+    const { el, segmentedControl, toast } = UI;
+    const I18n = window.PinnI18n;
+    const Icons = window.PinnIcons;
+    const Api = window.PinnApi;
+    ensureCpuLifecycleWatchers(Api);
+    const t = I18n.t;
+    const unknown = t("common.unknown");
+    const mutateRpc = (cmd, params) => (Api.rpcMutate || Api.rpcWrite).call(Api, cmd, params);
+
+    const liveApiState = Api && typeof Api.getState === "function" ? Api.getState() : null;
+    if ((ctx.apiState && ctx.apiState.authenticated === false) || (liveApiState && liveApiState.authenticated === false)) {
+      invalidateCpuSession();
+    }
+
+    const offlineNow = isLiveOffline(Api, ctx);
+    if (offlineNow || !isDeviceHash()) {
+      dismissThermalRiskModal();
+    }
+    const th = normalizeThermal(offlineNow ? null : dev.thermal);
+    const hwLockVerified = Boolean(
+      th.available &&
+      th.hw_critical_known &&
+      th.hw_critical_locked &&
+      th.hw_critical_c != null
+    );
+    const writeAllowed = Boolean(!offlineNow && th.available && !th.suspended);
+    const rfEditable = Boolean(writeAllowed && th.rf_writable);
+    const chargeEditable = Boolean(
+      writeAllowed &&
+      th.charge_limit_known &&
+      th.charge_state !== "degraded" &&
+      th.charge_state !== "unavailable"
+    );
+    const effChargeMax = Math.max(0, Math.min(10, th.charge_limit_max));
+
+    const baseRevInit = readSnapshotRev(snap, ctx, Api);
+    if (!thermalCustomDraft || !thermalCustomDraft.dirty) {
+      thermalCustomDraft = {
+        dirty: false,
+        editSeq: 0,
+        baseRev: baseRevInit,
+        baseValues: extractThermalCustomBase(th),
+        cpu_trip_c: String(th.cpu_trip_c),
+        battery_trip_c: String(th.battery_trip_c),
+        rf_offset_c: String(th.rf_writable ? th.rf_offset_c : 0),
+        charge_limit: String(th.charge_limit_known ? Math.min(th.charge_limit, effChargeMax) : 0),
+      };
+    }
+    syncPageDirtyAttr(rootEl, ctx);
+
+    let cpuInp = null;
+    let batInp = null;
+    let rfInp = null;
+    let chgInp = null;
+
+    function syncThermalDraftFromControls(forceDirty) {
+      if (!thermalCustomDraft || !cpuInp || !batInp || !rfInp || !chgInp) return;
+      const nextCpu = cpuInp.value;
+      const nextBat = batInp.value;
+      const nextRf = th.rf_writable ? rfInp.value : "0";
+      const nextChg = (th.charge_limit_known && th.charge_state !== "degraded" && th.charge_state !== "unavailable")
+        ? chgInp.value : "0";
+      const mutated = (
+        thermalCustomDraft.cpu_trip_c !== nextCpu ||
+        thermalCustomDraft.battery_trip_c !== nextBat ||
+        thermalCustomDraft.rf_offset_c !== nextRf ||
+        thermalCustomDraft.charge_limit !== nextChg
+      );
+      thermalCustomDraft.cpu_trip_c = nextCpu;
+      thermalCustomDraft.battery_trip_c = nextBat;
+      thermalCustomDraft.rf_offset_c = nextRf;
+      thermalCustomDraft.charge_limit = nextChg;
+      if (forceDirty || mutated) {
+        thermalCustomDraft.editSeq = (thermalCustomDraft.editSeq || 0) + 1;
+      }
+      const b = thermalCustomDraft.baseValues;
+      const hasDiff = (
+        nextCpu.trim() !== String(b.cpu_trip_c) ||
+        nextBat.trim() !== String(b.battery_trip_c) ||
+        nextRf.trim() !== String(b.rf_offset_c) ||
+        nextChg.trim() !== String(b.charge_limit)
+      );
+      if (forceDirty || (mutated && hasDiff)) {
+        thermalCustomDraft.dirty = true;
+        syncPageDirtyAttr(rootEl, ctx);
+      }
+    }
+
+    function applyThermalReadback(res, preRev, preserveCustomDraftIfAligned) {
+      const apiSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+      const liveSnap = apiSt && apiSt.snapshot;
+      const liveTh = (
+        liveSnap && liveSnap.device && typeof liveSnap.device === "object" &&
+        liveSnap.device.thermal && typeof liveSnap.device.thermal === "object" &&
+        !Array.isArray(liveSnap.device.thermal)
+      ) ? liveSnap.device.thermal : null;
+      const resTh = (
+        res && res.data && res.data.thermal &&
+        typeof res.data.thermal === "object" && !Array.isArray(res.data.thermal)
+      ) ? res.data.thermal : null;
+      const resCpu = (
+        res && res.data && res.data.cpu_freq &&
+        typeof res.data.cpu_freq === "object" && !Array.isArray(res.data.cpu_freq)
+      ) ? res.data.cpu_freq : null;
+      const liveCpu = (
+        liveSnap && liveSnap.device && typeof liveSnap.device === "object" &&
+        liveSnap.device.cpu_freq && typeof liveSnap.device.cpu_freq === "object" &&
+        !Array.isArray(liveSnap.device.cpu_freq)
+      ) ? liveSnap.device.cpu_freq : null;
+
+      const resRev = (res && typeof res.rev === "number") ? res.rev : undefined;
+      const liveSnapRev = (liveSnap && typeof liveSnap.rev === "number") ? liveSnap.rev : undefined;
+
+      const useLiveSnap = Boolean(
+        liveTh && liveSnapRev !== undefined && (
+          resRev === undefined ||
+          liveSnapRev > resRev ||
+          (liveSnap !== snap && liveSnapRev >= resRev)
+        )
+      );
+
+      let adoptedRev;
+      if (useLiveSnap) {
+        adoptedRev = liveSnapRev;
+        snap.rev = liveSnapRev;
+        snap.device = liveSnap.device;
+        if ("network" in liveSnap) snap.network = liveSnap.network;
+      } else {
+        adoptedRev = resRev !== undefined ? resRev : readLiveRev(Api, ctx, snap);
+        const chosenTh = resTh || liveTh;
+        const chosenCpu = resCpu || liveCpu;
+        if (chosenTh || chosenCpu) {
+          mergeThermalReadbackIntoSnapshot(snap, chosenTh, chosenCpu, adoptedRev);
+          if (liveSnap && liveSnap !== snap && (liveSnapRev === undefined || liveSnapRev <= adoptedRev)) {
+            mergeThermalReadbackIntoSnapshot(liveSnap, chosenTh, chosenCpu, adoptedRev);
+          }
+        }
+        if (liveSnap && liveSnap.network && (liveSnapRev === undefined || liveSnapRev <= adoptedRev)) {
+          snap.network = liveSnap.network;
+          if (chosenCpu) syncNetBoostFromCpu(snap, chosenCpu);
+        }
+        if (typeof adoptedRev === "number") snap.rev = adoptedRev;
+      }
+
+      const normThAfter = normalizeThermal(snap.device && snap.device.thermal);
+      const normCpuAfter = normalizeCpuFreq(snap.device && snap.device.cpu_freq, snap.device);
+      if (cpuAdvDraft && cpuAdvDraft.dirty && cpuAdvDraft.baseRev === preRev) {
+        if (sameCpuAdvBase(cpuAdvDraft.baseValues, normCpuAfter)) {
+          cpuAdvDraft.baseRev = adoptedRev;
+        }
+      }
+      if (preserveCustomDraftIfAligned && thermalCustomDraft && thermalCustomDraft.dirty) {
+        if (sameThermalCustomBase(thermalCustomDraft.baseValues, normThAfter)) {
+          thermalCustomDraft.baseRev = adoptedRev;
+        }
+      }
+      return normThAfter;
+    }
+
+    async function handleThermalWriteFailure(res, opts) {
+      const { reqSessionGen, baseRev, reqDraft, reqSeq, clearDraftOnConflict, revertControl } = opts;
+      if (reqSessionGen !== cpuSessionGen) return;
+      if (typeof revertControl === "function") revertControl();
+
+      const isConflict = Boolean(res && res.state === "conflict");
+      const isUnknown = Boolean(res && (res.state === "unknown" || res.error === "write_outcome_unknown"));
+      const trustedTh = (
+        res && res.data && res.data.thermal &&
+        typeof res.data.thermal === "object" && !Array.isArray(res.data.thermal)
+      ) ? res.data.thermal : null;
+      const trustedCpu = (
+        res && res.data && res.data.cpu_freq &&
+        typeof res.data.cpu_freq === "object" && !Array.isArray(res.data.cpu_freq)
+      ) ? res.data.cpu_freq : null;
+      const explicitRev = (!isConflict && res && typeof res.rev === "number") ? res.rev : undefined;
+      const targetRev = explicitRev !== undefined ? explicitRev : baseRev;
+
+      if ((trustedTh || trustedCpu) && !isConflict) {
+        mergeThermalReadbackIntoSnapshot(snap, trustedTh, trustedCpu, explicitRev);
+        const apiSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+        const liveSnap = apiSt && apiSt.snapshot;
+        if (liveSnap && liveSnap !== snap) {
+          const liveSnapRev = typeof liveSnap.rev === "number" ? liveSnap.rev : apiSt.currentRev;
+          if (typeof liveSnapRev !== "number" || liveSnapRev === targetRev) {
+            mergeThermalReadbackIntoSnapshot(liveSnap, trustedTh, trustedCpu, explicitRev);
+          }
+        }
+      }
+
+      toast(I18n.errText(res && res.error), "danger");
+
+      if (isConflict) {
+        if (clearDraftOnConflict && reqDraft && thermalCustomDraft === reqDraft && thermalCustomDraft.editSeq === reqSeq) {
+          resetThermalDraft();
+          syncPageDirtyAttr(rootEl, ctx);
+        }
+        ctx.rerender();
+        return;
+      }
+
+      if (!isUnknown && res && res.error !== "unauthorized" && Api && typeof Api.fetchSnapshot === "function") {
+        const apiStBefore = typeof Api.getState === "function" ? Api.getState() : null;
+        if (!apiStBefore || (!apiStBefore.conflictActive && !apiStBefore.unknownWriteOp)) {
+          try {
+            const fresh = await Api.fetchSnapshot(true);
+            if (reqSessionGen !== cpuSessionGen) return;
+            const hasFreshTh = Boolean(
+              fresh && typeof fresh === "object" &&
+              fresh.device && typeof fresh.device === "object" &&
+              fresh.device.thermal && typeof fresh.device.thermal === "object" &&
+              !Array.isArray(fresh.device.thermal)
+            );
+            if (hasFreshTh) {
+              const freshRev = typeof fresh.rev === "number" ? fresh.rev : undefined;
+              if (freshRev === undefined || freshRev >= targetRev) {
+                if (freshRev !== undefined) snap.rev = freshRev;
+                snap.device = fresh.device;
+                if ("network" in fresh) snap.network = fresh.network;
+                const apiStAfter = typeof Api.getState === "function" ? Api.getState() : null;
+                const liveAfter = apiStAfter && apiStAfter.snapshot;
+                if (liveAfter && liveAfter !== fresh && liveAfter !== snap) {
+                  const liveAfterRev = typeof liveAfter.rev === "number" ? liveAfter.rev : undefined;
+                  if (liveAfterRev === undefined || (freshRev !== undefined && liveAfterRev <= freshRev)) {
+                    if (freshRev !== undefined) liveAfter.rev = freshRev;
+                    liveAfter.device = fresh.device;
+                    if ("network" in fresh) liveAfter.network = fresh.network;
+                  }
+                }
+              }
+            } else if (fresh && typeof fresh === "object" && (trustedTh || trustedCpu)) {
+              const freshRev = typeof fresh.rev === "number" ? fresh.rev : targetRev;
+              if (freshRev === targetRev) {
+                mergeThermalReadbackIntoSnapshot(fresh, trustedTh, trustedCpu, explicitRev);
+              }
+            }
+          } catch (_err) {
+            if (reqSessionGen !== cpuSessionGen) return;
+          }
+        }
+      }
+
+      ctx.rerender();
+    }
+
+    const activeSegProfile = !th.available
+      ? ""
+      : (thermalSegPreviewCustom ? "custom" : th.profile);
+    const stockBaselineSpec = {
+      cpu_trip_c: th.cpu_default_trip_c || 75,
+      battery_trip_c: th.battery_default_trip_c || 44,
+      rf_offset_c: 0,
+      charge_limit: 0,
+    };
+
+    async function submitPresetProfile(nextProfile, riskConfirmed, revertFn) {
+      const reqSessionGen = cpuSessionGen;
+      if (!canSubmitThermalNow(Api, ctx, reqSessionGen)) {
+        if (typeof revertFn === "function") revertFn();
+        if (isDeviceHash()) ctx.rerender();
+        return true;
+      }
+      const preRev = readLiveRev(Api, ctx, snap);
+      const reqDraft = thermalCustomDraft;
+      const reqSeq = reqDraft ? (reqDraft.editSeq || 0) : -1;
+      const payload = riskConfirmed
+        ? { profile: nextProfile, risk_confirm: true }
+        : { profile: nextProfile };
+      const res = await mutateRpc("device.set_thermal_policy", payload);
+      if (reqSessionGen !== cpuSessionGen) return true;
+      if (!res || !res.ok) {
+        await handleThermalWriteFailure(res, {
+          reqSessionGen,
+          baseRev: preRev,
+          clearDraftOnConflict: false,
+          revertControl: revertFn,
+        });
+        return true;
+      }
+      const latest = applyThermalReadback(res, preRev, false);
+      const editedDuringFlight = Boolean(
+        thermalCustomDraft &&
+        thermalCustomDraft.dirty &&
+        (thermalCustomDraft !== reqDraft || (thermalCustomDraft.editSeq || 0) !== reqSeq)
+      );
+      if (!editedDuringFlight) {
+        resetThermalDraft();
+      } else {
+        thermalCustomOpen = true;
+        thermalCustomCollapsed = false;
+        thermalSegPreviewCustom = false;
+        const adoptedRev = typeof snap.rev === "number" ? snap.rev : readLiveRev(Api, ctx, snap);
+        const liveRevAfter = readLiveRev(Api, ctx, snap);
+        const expectedPresetSpec = THERMAL_PRESET_TARGETS[nextProfile];
+        const presetStillCurrent = Boolean(
+          typeof res.rev === "number" &&
+          adoptedRev === res.rev &&
+          liveRevAfter === res.rev &&
+          expectedPresetSpec &&
+          latest.profile === nextProfile &&
+          sameThermalCustomBase(expectedPresetSpec, latest)
+        );
+        if (thermalCustomDraft.baseRev === preRev && presetStillCurrent) {
+          thermalCustomDraft.baseRev = res.rev;
+          thermalCustomDraft.baseValues = extractThermalCustomBase(latest);
+        }
+        thermalCustomDraft.dirty = true;
+      }
+      syncPageDirtyAttr(rootEl, ctx);
+      if (latest.degraded) {
+        toast(t("device.thermalDegradedBanner"), "warn");
+      } else {
+        toast(t("common.saved"), "ok");
+      }
+      ctx.rerender();
+      return true;
+    }
+
+    const profileSeg = segmentedControl({
+      full: true,
+      value: activeSegProfile,
+      options: VALID_THERMAL_PROFILES.map((p) => ({
+        value: p,
+        label: t("device.thermalProfile." + p),
+        disabled: !writeAllowed,
+      })),
+      onChange: async (nextProfile, segEl) => {
+        const reqSessionGen = cpuSessionGen;
+        const revertToActiveProfile = () => {
+          thermalSegPreviewCustom = false;
+          if (segEl && typeof segEl.selectValue === "function") {
+            segEl.selectValue(th.profile || "", false);
+          }
+        };
+        if (!writeAllowed || !canSubmitThermalNow(Api, ctx, reqSessionGen)) {
+          revertToActiveProfile();
+          if (isDeviceHash()) ctx.rerender();
+          return;
+        }
+        if (nextProfile === "custom") {
+          thermalCustomOpen = true;
+          thermalCustomCollapsed = false;
+          thermalSegPreviewCustom = true;
+          ctx.rerender();
+          return;
+        }
+        if (nextProfile === th.profile) {
+          if (thermalCustomOpen || thermalSegPreviewCustom) {
+            resetThermalDraft();
+            syncPageDirtyAttr(rootEl, ctx);
+            ctx.rerender();
+          }
+          return;
+        }
+        syncThermalDraftFromControls(false);
+        if (nextProfile === "performance") {
+          openThermalRiskModal(
+            UI,
+            I18n,
+            stockBaselineSpec,
+            THERMAL_PRESET_TARGETS.performance,
+            {
+              hwLockVerified,
+              hwCriticalC: th.hw_critical_c,
+              canConfirm: () => canSubmitThermalNow(Api, ctx, reqSessionGen),
+              onBlocked: () => {
+                revertToActiveProfile();
+                if (isDeviceHash()) ctx.rerender();
+              },
+            },
+            () => submitPresetProfile("performance", true, revertToActiveProfile),
+            () => revertToActiveProfile()
+          );
+          return;
+        }
+        await submitPresetProfile(nextProfile, false, revertToActiveProfile);
+      },
+    });
+    if (typeof profileSeg.setAttribute === "function") {
+      profileSeg.setAttribute("aria-label", t("device.thermalTitle"));
+    }
+
+    // 4 Subsystem Live Status Blocks (strictly checking *_known booleans & offline state)
+    const cpuTempLive = (!offlineNow && dev.cpu_temp_c != null && Number.isFinite(Number(dev.cpu_temp_c)))
+      ? `${Number(dev.cpu_temp_c)}°C` : unknown;
+    const cpuSubBlock = el("div", { className: "thermal-sub-item" }, [
+      el("div", { className: "thermal-sub-head" }, [
+        el("span", { className: "row-title", text: t("device.thermalSub.cpuTitle") }),
+        !th.available
+          ? el("span", { className: "pill", text: unknown })
+          : el("span", { className: th.cpu_guard_active ? "pill warn" : "pill ok" }, [
+              el("span", { className: th.cpu_guard_active ? "status-dot warn" : "status-dot ok" }),
+              el("span", { text: t(th.cpu_guard_active ? "device.thermalSub.cpuActive" : "device.thermalSub.cpuStandby") }),
+            ]),
+      ]),
+      el("div", { className: "thermal-sub-val", text: cpuTempLive }),
+      el("div", {
+        className: "thermal-sub-meta num-tabular",
+        text: th.available
+          ? t("device.thermalSub.cpuDetail", {
+              trip: th.cpu_trip_c,
+              clear: th.cpu_trip_c - th.cpu_hyst_c,
+              hyst: th.cpu_hyst_c,
+            })
+          : unknown,
+      }),
+    ]);
+
+    const paTempText = th.pa_temp_known ? `${th.pa_temp_c}°C` : unknown;
+    const chassisTempText = th.chassis_temp_known ? `${th.chassis_temp_c}°C` : unknown;
+    const rfTripsDetail = (th.available && (th.pa_trip_live_c.length > 0 || th.chassis_trip_live_c.length > 0))
+      ? t("device.thermalSub.rfTrips", {
+          paTrips: th.pa_trip_live_c.length > 0 ? th.pa_trip_live_c.map((n) => `${n}°`).join("/") : unknown,
+          chassisTrips: th.chassis_trip_live_c.length > 0 ? th.chassis_trip_live_c.map((n) => `${n}°`).join("/") : unknown,
+        })
+      : null;
+    const rfSubBlock = el("div", { className: "thermal-sub-item" }, [
+      el("div", { className: "thermal-sub-head" }, [
+        el("span", { className: "row-title", text: t("device.thermalSub.rfTitle") }),
+        (!th.available || !th.rf_throttle_known)
+          ? el("span", { className: "pill", text: unknown })
+          : el("span", { className: th.rf_throttled ? "pill warn" : "pill ok" }, [
+              el("span", { className: th.rf_throttled ? "status-dot warn" : "status-dot ok" }),
+              el("span", { text: t(th.rf_throttled ? "device.thermalThrottle.rf" : "device.thermalSub.rfStandby") }),
+            ]),
+      ]),
+      el("div", {
+        className: "thermal-sub-val",
+        text: t("device.thermalSub.rfTemps", { pa: paTempText, chassis: chassisTempText }),
+      }),
+      el("div", {
+        className: "thermal-sub-meta num-tabular",
+        text: !th.available
+          ? unknown
+          : (th.rf_throttle_known && th.rf_throttle_cur != null && th.rf_throttle_max != null
+              ? t("device.thermalSub.rfOffsetLive", {
+                  offset: fmtSignedOffsetC(th.rf_offset_c),
+                  cur: th.rf_throttle_cur,
+                  max: th.rf_throttle_max,
+                })
+              : t("device.thermalSub.rfOffsetOnly", { offset: fmtSignedOffsetC(th.rf_offset_c) })),
+      }),
+      rfTripsDetail ? el("div", { className: "thermal-sub-meta num-tabular", text: rfTripsDetail }) : null,
+      th.available && !th.rf_writable
+        ? el("div", { className: "thermal-sub-meta", text: t("device.thermalSub.rfReadOnlyHint") })
+        : null,
+    ]);
+
+    const batTempText = (!offlineNow && dev.battery_temp_c != null && Number.isFinite(Number(dev.battery_temp_c)))
+      ? `${Number(dev.battery_temp_c)}°C` : unknown;
+    const chgTempText = th.charger_temp_known ? `${th.charger_temp_c}°C` : unknown;
+    let batStatusPill;
+    if (!th.available || !th.charge_limit_known || th.charge_state === "unavailable") {
+      batStatusPill = el("span", { className: "pill", text: unknown });
+    } else if (th.charge_state === "degraded") {
+      batStatusPill = el("span", { className: "pill warn", text: t("device.thermalChargeState.degraded") });
+    } else if (th.charge_state === "limited") {
+      batStatusPill = el("span", {
+        className: "pill warn num-tabular",
+        text: t("device.thermalChargeState.limited", {
+          cur: th.charge_limit_cur != null ? th.charge_limit_cur : th.charge_limit,
+          max: effChargeMax,
+        }),
+      });
+    } else if (th.charge_state === "direct_bypass") {
+      batStatusPill = el("span", { className: "pill ok", text: t("device.thermalChargeState.direct_bypass") });
+    } else {
+      batStatusPill = el("span", { className: "pill ok", text: t("device.thermalChargeState.stock") });
+    }
+    const batSubBlock = el("div", { className: "thermal-sub-item" }, [
+      el("div", { className: "thermal-sub-head" }, [
+        el("span", { className: "row-title", text: t("device.thermalSub.batTitle") }),
+        batStatusPill,
+      ]),
+      el("div", {
+        className: "thermal-sub-val",
+        text: t("device.thermalSub.batTemps", { bat: batTempText, chg: chgTempText }),
+      }),
+      el("div", {
+        className: "thermal-sub-meta num-tabular",
+        text: th.available
+          ? t("device.thermalSub.batTripDetail", {
+              trip: th.battery_trip_c,
+              clear: th.battery_trip_c - th.battery_hyst_c,
+              limit: th.charge_limit_known ? `Lv.${th.charge_limit}` : unknown,
+            })
+          : unknown,
+      }),
+    ]);
+
+    let wifiStatusPill;
+    if (!th.available || !th.wifi_throttle_known) {
+      wifiStatusPill = el("span", { className: "pill", text: unknown });
+    } else if (th.wifi_throttled) {
+      wifiStatusPill = el("span", {
+        className: "pill warn num-tabular",
+        text: t("device.thermalThrottle.wifi", {
+          cur: th.wifi_throttle_cur != null ? th.wifi_throttle_cur : 0,
+          max: th.wifi_throttle_max != null ? th.wifi_throttle_max : 5,
+        }),
+      });
+    } else {
+      wifiStatusPill = el("span", {
+        className: "pill ok num-tabular",
+        text: t("device.thermalSub.wifiNormal", {
+          cur: th.wifi_throttle_cur != null ? th.wifi_throttle_cur : 0,
+          max: th.wifi_throttle_max != null ? th.wifi_throttle_max : 5,
+        }),
+      });
+    }
+    const hwCriticalText = (th.hw_critical_known && th.hw_critical_c != null)
+      ? (th.hw_critical_locked
+          ? t("device.thermalSub.hwLocked", { temp: th.hw_critical_c })
+          : `${th.hw_critical_c}°C`)
+      : t("device.thermalSub.hwUnknown");
+    const wifiHwSubBlock = el("div", { className: "thermal-sub-item" }, [
+      el("div", { className: "thermal-sub-head" }, [
+        el("span", { className: "row-title", text: t("device.thermalSub.wifiHwTitle") }),
+        wifiStatusPill,
+      ]),
+      el("div", { className: "thermal-sub-val", text: hwCriticalText }),
+      (th.hw_critical_known && th.hw_critical_locked)
+        ? el("div", { className: "thermal-sub-meta", text: t("device.thermalSub.hwNote") })
+        : null,
+    ]);
+
+    // Collapsible Custom Controls with baseRev / editSeq draft protection
+    const cpuValBadge = el("span", { className: "pill mono num-tabular" });
+    const batValBadge = el("span", { className: "pill mono num-tabular" });
+    const rfValBadge = el("span", { className: "pill mono num-tabular" });
+    const chgValBadge = el("span", { className: "pill mono num-tabular" });
+    const customSummaryEl = el("span", { className: "adv-summary num-tabular" });
+
+    function updateCustomReadouts() {
+      if (!th.available) {
+        customSummaryEl.textContent = unknown;
+        cpuValBadge.textContent = unknown;
+        batValBadge.textContent = unknown;
+        rfValBadge.textContent = unknown;
+        chgValBadge.textContent = unknown;
+        return;
+      }
+      if (!cpuInp || !batInp || !rfInp || !chgInp) return;
+      const cv = parseSignedIntStrict(cpuInp.value);
+      const bv = parseSignedIntStrict(batInp.value);
+      const rv = th.rf_writable ? parseSignedIntStrict(rfInp.value) : 0;
+      const lv = (th.charge_limit_known && th.charge_state !== "degraded" && th.charge_state !== "unavailable")
+        ? parseSignedIntStrict(chgInp.value) : 0;
+      cpuValBadge.textContent = Number.isInteger(cv) ? `${cv}°C` : unknown;
+      batValBadge.textContent = Number.isInteger(bv) ? `${bv}°C` : unknown;
+      rfValBadge.textContent = Number.isInteger(rv) ? fmtSignedOffsetC(rv) : unknown;
+      chgValBadge.textContent = th.charge_limit_known && Number.isInteger(lv) ? `Lv.${lv}` : unknown;
+      customSummaryEl.textContent = t("device.thermalCustomSummary", {
+        cpu: Number.isInteger(cv) ? cv : unknown,
+        bat: Number.isInteger(bv) ? bv : unknown,
+        rf: Number.isInteger(rv) ? fmtSignedOffsetC(rv) : unknown,
+        chg: th.charge_limit_known && Number.isInteger(lv) ? lv : unknown,
+      });
+    }
+
+    const cpuFieldLabel = t("device.thermalFieldCpu", { min: th.cpu_trip_min_c, max: th.cpu_trip_max_c });
+    const batFieldLabel = t("device.thermalFieldBat", { min: th.battery_trip_min_c, max: th.battery_trip_max_c });
+    const rfFieldLabel = t("device.thermalFieldRf", { min: th.rf_offset_min_c, max: th.rf_offset_max_c });
+    const chgFieldLabel = t("device.thermalFieldCharge", { max: effChargeMax });
+
+    const onCustomControlEdit = () => {
+      syncThermalDraftFromControls(true);
+      updateCustomReadouts();
+    };
+
+    cpuInp = el("input", {
+      type: "range",
+      className: "thermal-range",
+      min: String(th.cpu_trip_min_c),
+      max: String(th.cpu_trip_max_c),
+      step: "1",
+      value: String(thermalCustomDraft.cpu_trip_c),
+      disabled: !writeAllowed,
+      "aria-label": cpuFieldLabel,
+      onInput: onCustomControlEdit,
+      onChange: onCustomControlEdit,
+    });
+
+    batInp = el("input", {
+      type: "range",
+      className: "thermal-range",
+      min: String(th.battery_trip_min_c),
+      max: String(th.battery_trip_max_c),
+      step: "1",
+      value: String(thermalCustomDraft.battery_trip_c),
+      disabled: !writeAllowed,
+      "aria-label": batFieldLabel,
+      onInput: onCustomControlEdit,
+      onChange: onCustomControlEdit,
+    });
+
+    rfInp = el("input", {
+      type: "range",
+      className: "thermal-range",
+      min: String(th.rf_offset_min_c),
+      max: String(th.rf_offset_max_c),
+      step: "1",
+      value: String(th.rf_writable ? thermalCustomDraft.rf_offset_c : 0),
+      disabled: !rfEditable,
+      "aria-label": rfFieldLabel,
+      onInput: onCustomControlEdit,
+      onChange: onCustomControlEdit,
+    });
+
+    chgInp = el("input", {
+      type: "range",
+      className: "thermal-range",
+      min: "0",
+      max: String(effChargeMax),
+      step: "1",
+      value: String(chargeEditable ? thermalCustomDraft.charge_limit : 0),
+      disabled: !chargeEditable,
+      "aria-label": chgFieldLabel,
+      onInput: onCustomControlEdit,
+      onChange: onCustomControlEdit,
+    });
+
+    updateCustomReadouts();
+
+    async function executeCustomSave(diffPayload, targetSpec, base, baseRev, reqDraft, reqSeq, riskConfirmed) {
+      const reqSessionGen = cpuSessionGen;
+      if (!canSubmitThermalNow(Api, ctx, reqSessionGen)) {
+        if (isDeviceHash()) ctx.rerender();
+        return true;
+      }
+      const liveRevNow = readLiveRev(Api, ctx, snap);
+      if (liveRevNow !== baseRev) {
+        resetThermalDraft();
+        syncPageDirtyAttr(rootEl, ctx);
+        if (typeof Api.fetchSnapshot === "function") {
+          const fresh = await Api.fetchSnapshot(true);
+          if (reqSessionGen !== cpuSessionGen) return true;
+          if (fresh && typeof fresh === "object") {
+            if (typeof fresh.rev === "number") snap.rev = fresh.rev;
+            if (fresh.device && typeof fresh.device === "object") snap.device = fresh.device;
+          }
+        }
+        toast(I18n.errText("rev_mismatch"), "warn");
+        ctx.rerender();
+        return true;
+      }
+
+      const rpcPayload = { profile: "custom", ...diffPayload };
+      if (riskConfirmed) rpcPayload.risk_confirm = true;
+      const res = await mutateRpc("device.set_thermal_policy", rpcPayload);
+      if (reqSessionGen !== cpuSessionGen) return true;
+      if (!res || !res.ok) {
+        await handleThermalWriteFailure(res, {
+          reqSessionGen,
+          baseRev,
+          reqDraft,
+          reqSeq,
+          clearDraftOnConflict: true,
+        });
+        return true;
+      }
+
+      const latest = applyThermalReadback(res, baseRev, false);
+      if (thermalCustomDraft === reqDraft && thermalCustomDraft && thermalCustomDraft.editSeq === reqSeq) {
+        thermalCustomDraft = null;
+        thermalCustomOpen = true;
+        thermalCustomCollapsed = false;
+        thermalSegPreviewCustom = false;
+        syncPageDirtyAttr(rootEl, ctx);
+      } else if (thermalCustomDraft) {
+        thermalSegPreviewCustom = false;
+        const adoptedRev = typeof snap.rev === "number" ? snap.rev : readLiveRev(Api, ctx, snap);
+        const liveRevAfter = readLiveRev(Api, ctx, snap);
+        if (
+          (thermalCustomDraft === reqDraft || thermalCustomDraft.baseRev === baseRev) &&
+          typeof res.rev === "number" &&
+          adoptedRev === res.rev &&
+          liveRevAfter === res.rev &&
+          sameThermalCustomBase(targetSpec, latest)
+        ) {
+          thermalCustomDraft.baseRev = res.rev;
+          thermalCustomDraft.baseValues = extractThermalCustomBase(latest);
+        }
+        thermalCustomDraft.dirty = true;
+        syncPageDirtyAttr(rootEl, ctx);
+      }
+      if (latest.degraded) {
+        toast(t("device.thermalDegradedBanner"), "warn");
+      } else {
+        toast(t("common.saved"), "ok");
+      }
+      ctx.rerender();
+      return true;
+    }
+
+    const detailsOpen = Boolean(
+      thermalCustomOpen ||
+      (th.available && th.profile === "custom" && !thermalCustomCollapsed)
+    );
+    const customDetails = el("details", {
+      className: "adv-details thermal-custom-details",
+      open: detailsOpen,
+      onToggle: (ev) => {
+        const openNow = Boolean(ev.currentTarget.open);
+        thermalCustomOpen = openNow;
+        thermalCustomCollapsed = !openNow;
+      },
+    }, [
+      el("summary", { style: "min-height:44px" }, [
+        el("span", { className: "row-title", text: t("device.thermalCustomTitle") }),
+        customSummaryEl,
+        Icons.svgIcon("arrow", "icon-sm"),
+      ]),
+      el("div", { style: "display:flex;flex-direction:column;gap:14px;padding:0 12px 14px" }, [
+        el("div", { className: "form-grid", style: "padding:0" }, [
+          el("label", { className: "thermal-slider-field" }, [
+            el("div", { className: "thermal-slider-head" }, [
+              el("span", { className: "field-label", text: cpuFieldLabel }),
+              cpuValBadge,
+            ]),
+            cpuInp,
+          ]),
+          el("label", { className: "thermal-slider-field" }, [
+            el("div", { className: "thermal-slider-head" }, [
+              el("span", { className: "field-label", text: batFieldLabel }),
+              batValBadge,
+            ]),
+            batInp,
+          ]),
+          el("label", { className: "thermal-slider-field" }, [
+            el("div", { className: "thermal-slider-head" }, [
+              el("span", { className: "field-label", text: rfFieldLabel }),
+              rfValBadge,
+            ]),
+            rfInp,
+            !th.rf_writable && th.available
+              ? el("span", { className: "field-hint", text: t("device.thermalFieldRfDisabled") })
+              : null,
+          ]),
+          el("label", { className: "thermal-slider-field" }, [
+            el("div", { className: "thermal-slider-head" }, [
+              el("span", { className: "field-label", text: chgFieldLabel }),
+              chgValBadge,
+            ]),
+            chgInp,
+            th.available && (!th.charge_limit_known || th.charge_state === "degraded" || th.charge_state === "unavailable")
+              ? el("span", { className: "field-hint", text: t("device.thermalFieldChargeDisabled") })
+              : (th.available && th.charge_state === "direct_bypass"
+                  ? el("span", { className: "field-hint", text: t("device.thermalFieldChargeBypassHint") })
+                  : null),
+          ]),
+        ]),
+        el("div", { className: "btn-row" }, [
+          el("button", {
+            type: "button",
+            className: "btn btn-primary",
+            disabled: !writeAllowed,
+            text: t("device.thermalApplyCustom"),
+            onClick: async () => {
+              const reqSessionGen = cpuSessionGen;
+              if (!writeAllowed || !canSubmitThermalNow(Api, ctx, reqSessionGen)) {
+                if (isDeviceHash()) ctx.rerender();
+                return;
+              }
+              syncThermalDraftFromControls(false);
+              const base = thermalCustomDraft ? thermalCustomDraft.baseValues : extractThermalCustomBase(th);
+              const baseRev = thermalCustomDraft ? thermalCustomDraft.baseRev : baseRevInit;
+              const liveRev = readLiveRev(Api, ctx, snap);
+
+              if (liveRev !== baseRev) {
+                resetThermalDraft();
+                syncPageDirtyAttr(rootEl, ctx);
+                if (typeof Api.fetchSnapshot === "function") {
+                  const fresh = await Api.fetchSnapshot(true);
+                  if (reqSessionGen !== cpuSessionGen) return;
+                  if (fresh && typeof fresh === "object") {
+                    if (typeof fresh.rev === "number") snap.rev = fresh.rev;
+                    if (fresh.device && typeof fresh.device === "object") snap.device = fresh.device;
+                  }
+                }
+                toast(I18n.errText("rev_mismatch"), "warn");
+                ctx.rerender();
+                return;
+              }
+
+              const cpuVal = parseSignedIntStrict(cpuInp.value);
+              const batVal = parseSignedIntStrict(batInp.value);
+              const rfVal = th.rf_writable ? parseSignedIntStrict(rfInp.value) : 0;
+              const chgVal = chargeEditable ? parseSignedIntStrict(chgInp.value) : 0;
+              if (
+                !Number.isInteger(cpuVal) || cpuVal < th.cpu_trip_min_c || cpuVal > th.cpu_trip_max_c ||
+                !Number.isInteger(batVal) || batVal < th.battery_trip_min_c || batVal > th.battery_trip_max_c ||
+                !Number.isInteger(rfVal) || rfVal < th.rf_offset_min_c || rfVal > th.rf_offset_max_c ||
+                !Number.isInteger(chgVal) || chgVal < 0 || chgVal > effChargeMax
+              ) {
+                toast(I18n.errText("invalid_thermal_params"), "warn");
+                return;
+              }
+
+              const diffPayload = {};
+              if (cpuVal !== base.cpu_trip_c) diffPayload.cpu_trip_c = cpuVal;
+              if (batVal !== base.battery_trip_c) diffPayload.battery_trip_c = batVal;
+              if (th.rf_writable && rfVal !== base.rf_offset_c) diffPayload.rf_offset_c = rfVal;
+              if (chargeEditable && chgVal !== base.charge_limit) diffPayload.charge_limit = chgVal;
+
+              if (Object.keys(diffPayload).length === 0) {
+                thermalCustomDraft = null;
+                syncPageDirtyAttr(rootEl, ctx);
+                toast(t("device.thermalNoChanges"), "ok");
+                ctx.rerender();
+                return;
+              }
+
+              const targetSpec = {
+                cpu_trip_c: cpuVal,
+                battery_trip_c: batVal,
+                rf_offset_c: rfVal,
+                charge_limit: chgVal,
+              };
+              const isRelaxed = (
+                cpuVal > stockBaselineSpec.cpu_trip_c ||
+                batVal > stockBaselineSpec.battery_trip_c ||
+                rfVal > 0
+              );
+              const reqDraft = thermalCustomDraft;
+              const reqSeq = reqDraft ? reqDraft.editSeq : -1;
+
+              if (isRelaxed) {
+                openThermalRiskModal(
+                  UI,
+                  I18n,
+                  stockBaselineSpec,
+                  targetSpec,
+                  {
+                    hwLockVerified,
+                    hwCriticalC: th.hw_critical_c,
+                    canConfirm: () => canSubmitThermalNow(Api, ctx, reqSessionGen),
+                    onBlocked: () => {
+                      if (isDeviceHash()) ctx.rerender();
+                    },
+                  },
+                  () => executeCustomSave(diffPayload, targetSpec, base, baseRev, reqDraft, reqSeq, true),
+                  () => {
+                    thermalSegPreviewCustom = false;
+                    if (th.profile && th.profile !== "custom" && profileSeg && typeof profileSeg.selectValue === "function") {
+                      profileSeg.selectValue(th.profile, false);
+                    }
+                  }
+                );
+                return;
+              }
+              await executeCustomSave(diffPayload, targetSpec, base, baseRev, reqDraft, reqSeq, false);
+            },
+          }),
+          el("button", {
+            type: "button",
+            className: "btn",
+            disabled: !writeAllowed,
+            text: t("device.thermalResetDraft"),
+            onClick: () => {
+              thermalCustomDraft = null;
+              syncPageDirtyAttr(rootEl, ctx);
+              ctx.rerender();
+            },
+          }),
+        ]),
+      ]),
+    ]);
+    if (detailsOpen) customDetails.open = true;
+
+    let headStatePill;
+    if (!th.available) {
+      headStatePill = el("span", { className: "pill", text: unknown });
+    } else if (th.suspended) {
+      headStatePill = el("span", { className: "pill warn" }, [
+        el("span", { className: "status-dot warn" }),
+        el("span", { text: t("device.thermalSuspendedBadge") }),
+      ]);
+    } else if (th.degraded) {
+      headStatePill = el("span", { className: "pill warn" }, [
+        el("span", { className: "status-dot warn" }),
+        el("span", { text: t("device.thermalDegradedBadge") }),
+      ]);
+    } else if (th.any_throttled) {
+      headStatePill = el("span", { className: "pill warn" }, [
+        el("span", { className: "status-dot warn" }),
+        el("span", { text: t("device.thermalThrottlingBadge") }),
+      ]);
+    } else {
+      headStatePill = el("span", { className: "pill ok" }, [
+        el("span", { className: "status-dot ok" }),
+        el("span", { text: t("device.thermalNormalBadge") }),
+      ]);
+    }
+
+    const restoreStockBtn = el("button", {
+      type: "button",
+      className: "btn btn-compact",
+      disabled: !writeAllowed || th.profile === "stock",
+      text: t("device.thermalRestoreStock"),
+      onClick: async () => {
+        if (!writeAllowed || th.profile === "stock" || !canSubmitThermalNow(Api, ctx, cpuSessionGen)) {
+          if (isDeviceHash() && isLiveOffline(Api, ctx)) ctx.rerender();
+          return;
+        }
+        await submitPresetProfile("stock", false, null);
+      },
+    });
+
+    const activeDescText = !th.available || !activeSegProfile
+      ? ""
+      : (activeSegProfile === "performance"
+          ? (hwLockVerified
+              ? t("device.thermalProfileDesc.performanceLocked", { temp: th.hw_critical_c })
+              : t("device.thermalProfileDesc.performance"))
+          : t("device.thermalProfileDesc." + activeSegProfile));
+
+    return el("section", { className: "panel surface thermal-policy-panel" }, [
+      el("div", { className: "panel-head" }, [
+        el("h2", { className: "panel-title", text: t("device.thermalTitle") }),
+        el("div", { className: "btn-row" }, [
+          th.available && th.is_relaxed
+            ? el("span", { className: "pill accent", text: t("device.thermalRelaxedBadge") })
+            : null,
+          headStatePill,
+          restoreStockBtn,
+        ]),
+      ]),
+      !th.available
+        ? el("div", { className: "notice warn" }, [
+            el("span", { text: t("device.thermalUnavailableBanner") }),
+          ])
+        : (th.suspended
+            ? el("div", { className: "notice warn" }, [
+                el("span", { text: t("device.thermalSuspendedBanner") }),
+              ])
+            : (th.degraded
+                ? el("div", { className: "notice warn" }, [
+                    el("span", { text: t("device.thermalDegradedBanner") }),
+                  ])
+                : null)),
+      el("div", { className: "field" }, [
+        profileSeg,
+        activeDescText
+          ? el("span", { className: "row-desc", text: activeDescText })
+          : null,
+      ]),
+      el("div", { className: "thermal-sub-grid" }, [
+        cpuSubBlock,
+        rfSubBlock,
+        batSubBlock,
+        wifiHwSubBlock,
+      ]),
+      customDetails,
+    ]);
+  }
+
   function chargingState(dev) {
     const kind = dev.battery_eta?.kind;
     const status = dev.battery_status?.trim().toLowerCase();
@@ -788,10 +2134,11 @@
     ]);
 
     function hardwarePanel() {
+      const offlineNow = isLiveOffline(Api, ctx);
       const ghz = mhz => (mhz / 1000).toFixed(2);
       const freq = dev.cpu_freq_known && ghz(dev.cpu_freq_mhz);
       const gov = dev.cpu_governor;
-      const throttled = dev.rf_throttled === true;
+      const throttled = !offlineNow && dev.rf_throttled === true;
       const summary = throttled ? t("device.throttled") :
         freq && [freq + " GHz", gov].filter(Boolean).join(" · ");
       const cpuDetails = [
@@ -819,6 +2166,48 @@
       const temps = [temp("CPU", dev.cpu_temp_c), temp(t("device.modem"), dev.modem_temp_known ? dev.modem_temp_c : null),
         temp(t("device.port"), dev.usb_temp_known ? dev.usb_temp_c : null),
         temp(t("device.battery"), dev.battery_temp_c)].join(" · ");
+      const thSummary = normalizeThermal(offlineNow ? null : dev.thermal);
+      const activeThrottlePills = [];
+      if (thSummary.available) {
+        if (thSummary.rf_throttled) {
+          activeThrottlePills.push(el("span", { className: "pill warn", text: t("device.thermalThrottle.rf") }));
+        }
+        if (thSummary.cpu_guard_active) {
+          activeThrottlePills.push(el("span", { className: "pill warn", text: t("device.thermalThrottle.cpu") }));
+        }
+        if (thSummary.charge_limit_known && thSummary.charge_state === "limited" && thSummary.charge_limit_cur > 0) {
+          activeThrottlePills.push(el("span", {
+            className: "pill warn num-tabular",
+            text: t("device.thermalThrottle.charge", { lv: thSummary.charge_limit_cur }),
+          }));
+        }
+        if (thSummary.wifi_throttled) {
+          activeThrottlePills.push(el("span", {
+            className: "pill warn num-tabular",
+            text: t("device.thermalThrottle.wifi", {
+              cur: thSummary.wifi_throttle_cur != null ? thSummary.wifi_throttle_cur : 0,
+              max: thSummary.wifi_throttle_max != null ? thSummary.wifi_throttle_max : 5,
+            }),
+          }));
+        }
+      }
+      const thermalSummaryRow = el("div", { className: "hardware-thermal-summary" }, [
+        el("span", { className: "row-desc", text: t("device.thermalSummaryLabel") }),
+        !thSummary.available
+          ? el("span", { className: "row-value num-tabular", text: unknown })
+          : el("div", { className: "hardware-thermal-pills" }, [
+              el("span", {
+                className: thSummary.is_relaxed ? "pill accent" : "pill",
+                text: t("device.thermalProfile." + thSummary.profile),
+              }),
+              ...(activeThrottlePills.length > 0
+                ? activeThrottlePills
+                : [el("span", {
+                    className: thSummary.degraded ? "pill warn" : "pill ok",
+                    text: t(thSummary.degraded ? "device.thermalDegradedBadge" : "device.thermalSummaryNormal"),
+                  })]),
+            ]),
+      ]);
       return el("section", { className: "panel surface hardware-panel" }, [
         el("div", { className: "panel-head" }, [
           el("h2", { className: "panel-title", text: t("device.hardware") }),
@@ -832,6 +2221,7 @@
               total_kb: dev.mem_total_kb, used_pct: dev.mem_used_pct }),
             el("div", { className: "row-title", text: t("device.thermal") }),
             el("div", { className: "row-desc num-tabular", text: temps }),
+            thermalSummaryRow,
           ]),
           el("div", { className: "hardware-group" }, [
             el("div", { className: "row-title", text: t("device.storage") }),
@@ -982,6 +2372,9 @@
 
     // 2.5. CPU Performance & Frequency Card
     rootEl.appendChild(buildCpuPanel(rootEl, dev, snap, ctx));
+
+    // 2.6. Thermal Policy Management Card
+    rootEl.appendChild(buildThermalPanel(rootEl, dev, snap, ctx));
 
     // 3. Screen 4-digit PIN Lock + Dynamic 3C Regulatory Plate
     const configured = Boolean(dev.screen_pin_configured);
@@ -1200,5 +2593,13 @@
     rootEl.appendChild(actionsPanel);
   }
 
-  return { render, chargingState, fmtFreqKhz, normalizeCpuFreq, resetCpuDraft };
+  return {
+    render,
+    chargingState,
+    fmtFreqKhz,
+    normalizeCpuFreq,
+    normalizeThermal,
+    resetCpuDraft,
+    resetThermalDraft,
+  };
 });

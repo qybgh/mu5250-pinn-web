@@ -2,7 +2,7 @@
 /*
  * OpenWrt-PINN Web Console — Wi-Fi Page (#wifi)
  * Master/2.4G/5G/LBD/Guest/NFC switches, 2.4G/5G/Guest config form, Ephemeral QR + Passphrase modal,
- * Country Code selector + regdom readback, SU Beamformer & fq_codel enhancements.
+ * Country Code selector + regdom readback, fq_codel and power-save controls.
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -15,9 +15,104 @@
   "use strict";
 
   let activeTab = "5g";
+  let rfEnhExpanded = false;
+  let hashWatcherBound = false;
+  const subscribedWifiApis = typeof WeakSet === "function" ? new WeakSet() : new Set();
   let deltaCache = null;
   let deltaRev = -1;
   let deltaLoading = false;
+  let deltaReconciledSnapRev = null;
+  let countryBusy = false;
+  let mountedReloadControls = {
+    countryBtn: null,
+    countryIdleText: "",
+    ccSel: null,
+    rfEnhToggleBtn: null,
+  };
+
+  function isWifiHash() {
+    if (typeof window === "undefined" || !window.location) return true;
+    const raw = String(window.location.hash || "").replace(/^#\/?/, "").split("?")[0].trim();
+    return raw === "wifi";
+  }
+
+  function ensureWifiLifecycleWatchers(Api) {
+    if (!hashWatcherBound && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      hashWatcherBound = true;
+      window.addEventListener("hashchange", () => {
+        if (!isWifiHash()) {
+          rfEnhExpanded = false;
+        }
+      });
+    }
+    if (Api && typeof Api.subscribe === "function" && !subscribedWifiApis.has(Api)) {
+      subscribedWifiApis.add(Api);
+      Api.subscribe((st) => {
+        if (!st || !st.authenticated) {
+          rfEnhExpanded = false;
+        }
+      });
+    }
+  }
+
+  function resetState() {
+    activeTab = "5g";
+    rfEnhExpanded = false;
+    deltaCache = null;
+    deltaRev = -1;
+    deltaLoading = false;
+    deltaReconciledSnapRev = null;
+    countryBusy = false;
+    mountedReloadControls = {
+      countryBtn: null,
+      countryIdleText: "",
+      ccSel: null,
+      rfEnhToggleBtn: null,
+    };
+  }
+
+  function markButtonBusy(node, busyLabel) {
+    if (!node) return;
+    node.disabled = true;
+    if (node.classList && typeof node.classList.add === "function") node.classList.add("is-busy");
+    if (typeof node.setAttribute === "function") node.setAttribute("aria-busy", "true");
+    if (busyLabel) node.textContent = busyLabel;
+  }
+
+  function resetButtonBusy(node, idleLabel) {
+    if (!node) return;
+    node.disabled = false;
+    if (node.classList && typeof node.classList.remove === "function") node.classList.remove("is-busy");
+    if (typeof node.removeAttribute === "function") node.removeAttribute("aria-busy");
+    if (idleLabel) node.textContent = idleLabel;
+  }
+
+  function clearMountedReloadBusy() {
+    resetButtonBusy(mountedReloadControls.countryBtn, mountedReloadControls.countryIdleText);
+    if (mountedReloadControls.ccSel) mountedReloadControls.ccSel.disabled = false;
+    if (mountedReloadControls.rfEnhToggleBtn) mountedReloadControls.rfEnhToggleBtn.disabled = false;
+  }
+
+  function safeRerender(ctx) {
+    if (!ctx || typeof ctx.rerender !== "function") return;
+    try {
+      ctx.rerender();
+    } catch (_err) {
+      // Preserve clean control state even if a page rerender callback fails.
+    }
+  }
+
+  function isReloadDisconnectResult(res) {
+    if (!res) return true;
+    if (res.state === "unknown") return true;
+    return [
+      "write_outcome_unknown",
+      "network_error",
+      "offline",
+      "connect_failed",
+      "timeout",
+    ].includes(res.error);
+  }
 
   const COVERAGE_POWER = { eco: 30, standard: 70, wall: 100 };
   function coverageFor(power) {
@@ -128,21 +223,50 @@
     const t = I18n.t;
     const snap = ctx.snapshot;
     if (!snap) return;
+    ensureWifiLifecycleWatchers(Api);
 
     const wf = snap.wifi || {};
     const b2 = wf.band_2g || {};
     const b5 = wf.band_5g || {};
     const gst = wf.guest || {};
 
-    if ((!deltaCache || deltaRev !== ctx.apiState.rev) && !deltaLoading) {
+    const snapRev = typeof ctx.apiState?.rev === "number"
+      ? ctx.apiState.rev
+      : (typeof snap.rev === "number" ? snap.rev : -1);
+    if ((!deltaCache || deltaRev !== snapRev) && !deltaLoading) {
       deltaLoading = true;
-      Api.rpcRead("config.get", {}).then((res) => {
-        deltaLoading = false;
-        if (res.ok && res.data) {
-          deltaCache = res.data.delta || res.data;
-          deltaRev = ctx.apiState.rev;
-          ctx.rerender();
+      Api.rpcRead("config.get", {}).then(async (res) => {
+        let shouldRerender = false;
+        try {
+          if (res && res.ok && res.data) {
+            deltaCache = res.data.delta || res.data;
+            const resRev = typeof res.rev === "number"
+              ? res.rev
+              : (typeof res.data.rev === "number" ? res.data.rev : snapRev);
+            deltaRev = snapRev;
+            shouldRerender = true;
+            if (resRev !== snapRev && deltaReconciledSnapRev !== snapRev && typeof Api.fetchSnapshot === "function") {
+              deltaReconciledSnapRev = snapRev;
+              try {
+                const refreshed = await Api.fetchSnapshot(true);
+                const nextState = typeof Api.getState === "function" ? Api.getState() : ctx.apiState;
+                const alignedRev = typeof nextState?.rev === "number"
+                  ? nextState.rev
+                  : (typeof refreshed?.rev === "number" ? refreshed.rev : snapRev);
+                if (alignedRev === resRev) {
+                  deltaRev = resRev;
+                }
+              } catch (_e) {
+                // Keep deltaRev = snapRev so skew never triggers a config.get loop.
+              }
+            }
+          }
+        } finally {
+          deltaLoading = false;
         }
+        if (shouldRerender) safeRerender(ctx);
+      }).catch(() => {
+        deltaLoading = false;
       });
     }
 
@@ -469,9 +593,51 @@
     ]);
     rootEl.appendChild(configPanel);
 
-    // 3. Country Code + Structured RF Enhancements
+    // 3. Country Code + Structured RF Enhancements (default collapsed; 2-group split: Instant vs Reload-Required)
+    const isRfEnhExpanded = Boolean(rfEnhExpanded || countryBusy);
+    const rfEnhToggleBtn = el("button", {
+      type: "button",
+      className: "btn btn-compact",
+      "aria-expanded": isRfEnhExpanded ? "true" : "false",
+      disabled: countryBusy,
+      text: t(isRfEnhExpanded ? "common.collapse" : "common.expand"),
+      onClick: () => {
+        if (countryBusy) return;
+        rfEnhExpanded = !isRfEnhExpanded;
+        safeRerender(ctx);
+      },
+    });
+    const regdomPill = el("span", {
+      className: `pill mono${wf.country_paused_conflict ? " warn" : ""}`,
+      text: `${t("wifi.countryLive")}: ${wf.regdom_country || "—"}`,
+    });
+    const enhPanelHead = el("div", { className: "panel-head" }, [
+      el("h2", { className: "panel-title", text: t("wifi.countryTitle") }),
+      el("div", { className: "btn-row" }, [
+        regdomPill,
+        rfEnhToggleBtn,
+      ]),
+    ]);
+
+    if (!isRfEnhExpanded) {
+      mountedReloadControls = {
+        countryBtn: null,
+        countryIdleText: "",
+        ccSel: null,
+        rfEnhToggleBtn,
+      };
+      rootEl.appendChild(el("section", { className: "panel surface" }, [
+        enhPanelHead,
+      ]));
+      return;
+    }
+
     const countries = ["CN", "US", "JP", "GB", "DE", "SG", "AU", "KR", "TW", "HK"];
-    const ccSel = el("select", { className: "select" }, countries.map((c) =>
+    const ccSel = el("select", {
+      className: "select",
+      "aria-label": t("wifi.countrySelect"),
+      disabled: countryBusy,
+    }, countries.map((c) =>
       el("option", { value: c, text: c, selected: (wf.country_cfg || "CN") === c })
     ));
 
@@ -480,22 +646,116 @@
     const powerState = (band) => band.power_save_known === false || typeof band.power_save_off !== "boolean"
       ? t("common.unknown") : t(band.power_save_off ? "common.on" : "common.off");
 
+    const fqChecked = Boolean(
+      deltaCache && typeof deltaCache.wifi_fq_codel === "boolean"
+        ? deltaCache.wifi_fq_codel
+        : fq > 0
+    );
+    const fqLiveText = total ? t("wifi.leaves", { count: `${fq} / ${total}` }) : t("common.unknown");
+    const psChecked = Boolean(
+      deltaCache && typeof deltaCache.wifi_power_save_off === "boolean"
+        ? deltaCache.wifi_power_save_off
+        : Boolean(b2.power_save_off || b5.power_save_off)
+    );
+    const psLiveText = `2.4G: ${powerState(b2)} · 5G: ${powerState(b5)}`;
+
     async function setRuntimeDelta(key, value) {
-      const res = await Api.rpcMutate("config.set_delta", { [key]: value });
-      if (res.ok) {
-        deltaCache = res.data?.delta || { ...deltaCache, [key]: value };
-        await Api.fetchSnapshot(true);
-        deltaRev = Api.getState().rev;
+      try {
+        const res = await Api.rpcMutate("config.set_delta", { [key]: value });
+        if (res && res.ok) {
+          deltaCache = res.data?.delta || { ...(deltaCache || {}), [key]: value };
+          if (typeof Api.fetchSnapshot === "function") await Api.fetchSnapshot(true);
+          const curState = typeof Api.getState === "function" ? Api.getState() : ctx.apiState;
+          if (typeof curState?.rev === "number") deltaRev = curState.rev;
+          toast(t("common.saved"), "ok");
+        } else {
+          toast(I18n.errText(res && res.error), "danger");
+        }
+      } catch (_err) {
+        toast(I18n.errText("network_error"), "danger");
+      } finally {
+        safeRerender(ctx);
       }
-      toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
-      ctx.rerender();
     }
 
+    async function runWifiReload(btn, idleText, rpcCall) {
+      if (countryBusy) return;
+      countryBusy = true;
+      const busyText = t("wifi.reloadingBtn");
+      markButtonBusy(btn, busyText);
+      markButtonBusy(mountedReloadControls.countryBtn, busyText);
+      if (ccSel) ccSel.disabled = true;
+      if (mountedReloadControls.ccSel) mountedReloadControls.ccSel.disabled = true;
+      if (rfEnhToggleBtn) rfEnhToggleBtn.disabled = true;
+      if (mountedReloadControls.rfEnhToggleBtn) mountedReloadControls.rfEnhToggleBtn.disabled = true;
+      try {
+        const res = await rpcCall();
+        if (res && res.ok) {
+          const curState = typeof Api.getState === "function" ? Api.getState() : ctx.apiState;
+          if (typeof curState?.rev === "number") deltaRev = curState.rev;
+          toast(t("common.saved"), "ok");
+        } else if (isReloadDisconnectResult(res)) {
+          toast(t("wifi.reloadDisconnectToast"), "warn");
+        } else {
+          toast(I18n.errText(res && res.error), "danger");
+        }
+      } catch (_err) {
+        toast(t("wifi.reloadDisconnectToast"), "warn");
+      } finally {
+        countryBusy = false;
+        resetButtonBusy(btn, idleText);
+        if (ccSel) ccSel.disabled = false;
+        if (rfEnhToggleBtn) rfEnhToggleBtn.disabled = false;
+        clearMountedReloadBusy();
+        if (typeof ctx.rerender === "function") {
+          try {
+            ctx.rerender();
+          } catch (_rerenderErr) {
+            clearMountedReloadBusy();
+          }
+        }
+      }
+    }
+
+    const countryIdleText = t("common.apply");
+    const countryApplyBtn = el("button", {
+      type: "button",
+      className: `btn btn-primary${countryBusy ? " is-busy" : ""}`,
+      disabled: countryBusy,
+      "aria-busy": countryBusy ? "true" : false,
+      text: countryBusy ? t("wifi.reloadingBtn") : countryIdleText,
+      onClick: () => {
+        if (countryBusy) return;
+        const targetCountry = ccSel.value;
+        const startReload = () => runWifiReload(countryApplyBtn, countryIdleText, () =>
+          Api.rpcMutate("wifi.set_country", { country: targetCountry })
+        );
+        if (typeof window.PinnUI.confirmModal === "function") {
+          window.PinnUI.confirmModal({
+            title: t("wifi.countryConfirmTitle"),
+            message: t("wifi.countryConfirmDesc", { country: targetCountry }),
+            confirmLabel: countryIdleText,
+            onConfirm: async () => {
+              if (typeof window.PinnUI.closeModal === "function") window.PinnUI.closeModal();
+              await startReload();
+              return true;
+            },
+          });
+          return;
+        }
+        return startReload();
+      },
+    });
+
+    mountedReloadControls = {
+      countryBtn: countryApplyBtn,
+      countryIdleText,
+      ccSel,
+      rfEnhToggleBtn,
+    };
+
     const enhPanel = el("section", { className: "panel surface" }, [
-      el("div", { className: "panel-head" }, [
-        el("h2", { className: "panel-title", text: t("wifi.countryTitle") }),
-        el("span", { className: "pill mono", text: `${t("wifi.countryLive")}: ${wf.regdom_country || "—"}` }),
-      ]),
+      enhPanelHead,
       wf.country_paused_conflict
         ? el("div", { className: "notice warn" }, [
             el("span", { text: t("wifi.countryConflict") }),
@@ -504,102 +764,81 @@
               className: "btn btn-compact",
               text: t("common.apply"),
               onClick: async () => {
-                const res = await Api.rpcMutate("config.set_delta", { clear_country_conflict: true });
-                toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
-                ctx.rerender();
+                try {
+                  const res = await Api.rpcMutate("config.set_delta", { clear_country_conflict: true });
+                  toast(res && res.ok ? t("common.saved") : I18n.errText(res && res.error), res && res.ok ? "ok" : "danger");
+                } catch (_err) {
+                  toast(I18n.errText("network_error"), "danger");
+                } finally {
+                  safeRerender(ctx);
+                }
               },
             }),
           ])
         : null,
-      el("div", { className: "field" }, [
-        el("span", { className: "field-label", text: t("wifi.countrySelect") }),
-        el("div", { className: "input-group" }, [
-          ccSel,
-          el("button", {
-            type: "button",
-            className: "btn btn-primary",
-            text: t("common.apply"),
-            onClick: async () => {
-              const res = await Api.rpcMutate("wifi.set_country", { country: ccSel.value });
-              toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
-              ctx.rerender();
-            },
-          }),
+      el("div", { className: "apn-section-block", dataset: { wifiEnhGroup: "instant" } }, [
+        el("div", { className: "apn-section-head" }, [
+          el("h3", { className: "apn-section-title", text: t("wifi.instantGroupTitle") }),
+          el("span", { className: "pill ok", text: t("wifi.instantGroupBadge") }),
         ]),
-      ]),
-      el("div", { className: "list-rows" }, [
-        el("div", { className: "list-row" }, [
-          el("div", { className: "row-label" }, [
-            el("span", { className: "row-title", text: t("wifi.suBeamformer") }),
-            el("span", {
-              className: "row-desc",
-              text: t("wifi.stagedDelta", {
-                cfg: (deltaCache && typeof deltaCache.wifi_su_beamformer === "boolean" ? deltaCache.wifi_su_beamformer : b5.su_bf_configured) ? t("common.on") : t("common.off"),
-                live: b5.su_bf_configured ? t("common.enabled") : t("common.disabled"),
+        el("div", { className: "list-rows" }, [
+          el("div", { className: "list-row" }, [
+            el("div", { className: "row-label" }, [
+              el("span", { className: "row-title", text: t("wifi.fqCodel") }),
+              el("span", { className: "row-desc", text: t("wifi.fqCodelHint") }),
+              el("span", {
+                className: "row-desc num-tabular",
+                text: t("wifi.instantLiveStatus", { live: fqLiveText }),
               }),
+            ]),
+            toggleSwitch({
+              checked: fqChecked,
+              ariaLabel: t("wifi.fqCodel"),
+              onChange: (v) => setRuntimeDelta("wifi_fq_codel", v),
             }),
           ]),
-          toggleSwitch({
-            checked: Boolean(deltaCache && typeof deltaCache.wifi_su_beamformer === "boolean" ? deltaCache.wifi_su_beamformer : b5.su_bf_configured),
-            ariaLabel: t("wifi.suBeamformer"),
-            onChange: async (v) => {
-              const res = await Api.rpcMutate("config.set_delta", { wifi_su_beamformer: v });
-              if (res.ok && res.data && res.data.delta) deltaCache = res.data.delta;
-              else if (res.ok) deltaCache = { ...(deltaCache || {}), wifi_su_beamformer: v };
-              deltaRev = Api.getState().rev;
-              toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
-              ctx.rerender();
-            },
-          }),
-        ]),
-        el("div", { className: "list-row" }, [
-          el("div", { className: "row-label" }, [
-            el("span", { className: "row-title", text: t("wifi.fqCodel") }),
-            el("span", {
-              className: "row-desc num-tabular",
-              text: t("wifi.stagedDelta", {
-                cfg: (deltaCache && typeof deltaCache.wifi_fq_codel === "boolean" ? deltaCache.wifi_fq_codel : fq > 0) ? t("common.on") : t("common.off"),
-                live: total ? t("wifi.leaves", { count: `${fq} / ${total}` }) : t("common.unknown"),
+          el("div", { className: "list-row" }, [
+            el("div", { className: "row-label" }, [
+              el("span", { className: "row-title", text: t("wifi.powerSaveOff") }),
+              el("span", { className: "row-desc", text: t("wifi.powerSaveHint") }),
+              el("span", {
+                className: "row-desc",
+                text: t("wifi.instantLiveStatus", { live: psLiveText }),
               }),
+            ]),
+            toggleSwitch({
+              checked: psChecked,
+              ariaLabel: t("wifi.powerSaveOff"),
+              onChange: (v) => setRuntimeDelta("wifi_power_save_off", v),
             }),
           ]),
-          toggleSwitch({
-            checked: Boolean(deltaCache && typeof deltaCache.wifi_fq_codel === "boolean" ? deltaCache.wifi_fq_codel : fq > 0),
-            ariaLabel: t("wifi.fqCodel"),
-            onChange: (v) => setRuntimeDelta("wifi_fq_codel", v),
-          }),
-        ]),
-        el("div", { className: "list-row" }, [
-          el("div", { className: "row-label" }, [
-            el("span", { className: "row-title", text: t("wifi.powerSaveOff") }),
-            el("span", { className: "row-desc", text: t("wifi.powerSaveHint") }),
-            el("span", { className: "row-desc", text: t("wifi.stagedDelta", {
-              cfg: deltaCache ? t(deltaCache.wifi_power_save_off ? "common.on" : "common.off") : t("common.unknown"),
-              live: `2.4G: ${powerState(b2)} · 5G: ${powerState(b5)}`,
-            }) }),
-          ]),
-          toggleSwitch({
-            checked: Boolean(deltaCache && deltaCache.wifi_power_save_off),
-            ariaLabel: t("wifi.powerSaveOff"),
-            onChange: (v) => setRuntimeDelta("wifi_power_save_off", v),
-          }),
         ]),
       ]),
-      el("div", { className: "btn-row" }, [
-        el("button", {
-          type: "button",
-          className: "btn",
-          text: t("wifi.applyEnh"),
-          onClick: async () => {
-            const res = await Api.rpcMutate("wifi.apply_enhancements", {});
-            toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
-            ctx.rerender();
-          },
-        }),
+      el("div", { className: "apn-section-block", dataset: { wifiEnhGroup: "reload" } }, [
+        el("div", { className: "apn-section-head" }, [
+          el("h3", { className: "apn-section-title", text: t("wifi.reloadGroupTitle") }),
+          el("span", { className: "pill warn", text: t("wifi.reloadGroupBadge") }),
+        ]),
+        el("div", { className: "notice" }, [
+          el("span", { text: t("wifi.reloadGroupNotice") }),
+        ]),
+        el("div", { className: "field" }, [
+          el("span", { className: "field-label", text: t("wifi.countrySelect") }),
+          el("div", { className: "input-group" }, [
+            ccSel,
+            countryApplyBtn,
+          ]),
+        ]),
       ]),
     ]);
     rootEl.appendChild(enhPanel);
   }
 
-  return { render, coverageFor, COVERAGE_POWER };
+  return {
+    render,
+    coverageFor,
+    COVERAGE_POWER,
+    resetState,
+    _getRfEnhExpandedForTest: () => Boolean(rfEnhExpanded),
+  };
 });

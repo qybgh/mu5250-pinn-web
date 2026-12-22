@@ -35,6 +35,8 @@
   let drawerOpen = false;
   let refreshTimer = null;
   let lastActivityTs = Date.now();
+  let mountedShell = null;
+  let renderedSignature = null;
 
   function parseRouteFromHash() {
     const raw = (window.location.hash || "").replace(/^#\/?/, "").split("?")[0].trim();
@@ -278,23 +280,43 @@
     const { el } = UI;
     const t = I18n.t;
     const opt = Optics.getState();
-    const snap = state.snapshot;
-    const m = (snap && snap.maintenance) || {};
-    const ov = (snap && snap.overview) || {};
-    const msg = (snap && snap.messages) || {};
-    const verShort = m.release_version ? m.release_version.split("+")[0] : "";
+    const messagesBadge = el("span", { className: "nav-badge" });
+    const clientsBadge = el("span", { className: "nav-badge" });
+    const versionPill = el("span", { className: "brand-ver-pill num-tabular" });
+    const sidebarDot = el("span", { className: "status-dot" });
+    const slotLabel = el("span", { className: "num-tabular" });
+    const topbarDot = el("span", { className: "status-dot" });
+    const diagnosisLabel = el("span");
+    const statusPill = el("span", { className: "pill topbar-status-pill" }, [topbarDot, diagnosisLabel]);
 
-    const { level: diagLvl, headline: diagText } = I18n.localizeDiagnosis(ov.diagnosis, ov);
+    function updateShell(next) {
+      const m = next.snapshot?.maintenance || {};
+      const ov = next.snapshot?.overview || {};
+      const msg = next.snapshot?.messages || {};
+      const { level, headline } = I18n.localizeDiagnosis(ov.diagnosis, ov);
+      const version = m.release_version ? m.release_version.split("+")[0] : "";
+      function updateText(node, text) {
+        if (node.textContent !== text) node.textContent = text;
+      }
+      updateText(versionPill, version);
+      versionPill.hidden = !version;
+      updateText(messagesBadge, msg.nv_unread > 0 ? String(msg.nv_unread) : "");
+      messagesBadge.hidden = !(msg.nv_unread > 0);
+      messagesBadge.className = `nav-badge${msg.high_water_warn ? " warn" : ""}`;
+      updateText(clientsBadge, ov.clients_online > 0 ? String(ov.clients_online) : "");
+      clientsBadge.hidden = !(ov.clients_online > 0);
+      sidebarDot.className = `status-dot ${next.offlineActive ? "danger" : level}`;
+      updateText(slotLabel, t(m.trial_boot ? "common.slotTrial" : "common.slotLabel", { slot: m.current_slot || "—" }));
+      statusPill.className = `pill topbar-status-pill ${level}`;
+      topbarDot.className = `status-dot ${level}`;
+      updateText(diagnosisLabel, headline);
+    }
+    updateShell(state);
 
     const buildNavGroup = (groupId, groupLabel) => el("div", { className: "nav-group" }, [
       el("div", { className: "nav-group-label", text: groupLabel }),
       ...ROUTES.filter((r) => r.group === groupId).map((r) => {
-        let badge = null;
-        if (r.id === "messages" && msg.nv_unread > 0) {
-          badge = el("span", { className: `nav-badge${msg.high_water_warn ? " warn" : ""}`, text: String(msg.nv_unread) });
-        } else if (r.id === "clients" && ov.clients_online > 0) {
-          badge = el("span", { className: "nav-badge", text: String(ov.clients_online) });
-        }
+        const badge = r.id === "messages" ? messagesBadge : r.id === "clients" ? clientsBadge : null;
         return el("a", {
           href: `#${r.id}`,
           className: `nav-item${activeRoute === r.id ? " active" : ""}`,
@@ -313,7 +335,7 @@
         el("div", { className: "brand-meta" }, [
           el("div", { className: "brand-wordmark" }, [
             el("span", { text: t("app.short") }),
-            verShort ? el("span", { className: "brand-ver-pill num-tabular", text: verShort }) : null,
+            versionPill,
           ]),
           state.mockMode
             ? el("span", { className: "brand-sub", text: t("common.mockBadge") })
@@ -336,13 +358,8 @@
       el("div", { className: "sidebar-footer" }, [
         el("div", { className: "sidebar-status" }, [
           el("div", { className: "sidebar-status-left" }, [
-            el("span", { className: `status-dot ${state.offlineActive ? "danger" : diagLvl}` }),
-            el("span", {
-              className: "num-tabular",
-              text: m.trial_boot
-                ? t("common.slotTrial", { slot: m.current_slot || "—" })
-                : t("common.slotLabel", { slot: m.current_slot || "—" }),
-            }),
+            sidebarDot,
+            slotLabel,
           ]),
           el("button", {
             type: "button",
@@ -368,8 +385,9 @@
 
     const curRouteObj = ROUTES.find((r) => r.id === activeRoute) || ROUTES[0];
     function refreshLabel() {
-      const seconds = Math.floor((Date.now() - state.lastSnapshotAt) / 1000);
-      return t("common.manualRefresh") + (state.lastSnapshotAt ? " · " +
+      const { lastSnapshotAt } = Api.getState();
+      const seconds = Math.floor((Date.now() - lastSnapshotAt) / 1000);
+      return t("common.manualRefresh") + (lastSnapshotAt ? " · " +
         (seconds < 5 ? t("common.justUpdated") : t("common.updatedAgo", { seconds })) : "");
     }
     const refreshButton = el("button", {
@@ -398,10 +416,7 @@
       ]),
       el("div", { className: "topbar-right" }, [
         refreshButton,
-        el("span", { className: `pill topbar-status-pill ${diagLvl}` }, [
-          el("span", { className: `status-dot ${diagLvl}` }),
-          el("span", { text: diagText }),
-        ]),
+        statusPill,
         el("button", {
           type: "button",
           className: "btn btn-ghost btn-icon",
@@ -428,9 +443,6 @@
     ]);
 
     const pageMount = el("main", { className: "page-content" });
-    const banners = renderBanners(state);
-    if (banners) pageMount.appendChild(banners);
-
     const route = activeRoute;
     const markDirty = event => {
       if (!event?.target.closest(".usb-panel, .pin-panel")) pageMount.dataset.dirty = "true";
@@ -439,11 +451,25 @@
       pageMount.addEventListener("input", markDirty);
       pageMount.addEventListener("change", markDirty);
     }
-    const pageMod = Pages[activeRoute];
+    const rendered = renderPageContent(pageMount, state, route, markDirty);
+    const mainCol = el("div", { className: "main-col" }, [topbar, pageMount]);
+    rootEl.append(drawerBackdrop, el("div", { className: "app-shell" }, [sidebar, mainCol]));
+    document.title = `${t(curRouteObj.labelKey)} · ${t("app.name")}`;
+    requestAnimationFrame(() => Optics.syncSegmentedThumbs(rootEl, { smooth: false }));
+    mountedShell = { route, pageMount, markDirty, updateShell, structure: shellStructure(state) };
+    return rendered;
+  }
+
+  function renderPageContent(pageMount, state, route, markDirty) {
+    const { el } = UI;
+    const t = I18n.t;
+    const banners = renderBanners(state);
+    if (banners) pageMount.appendChild(banners);
+    const pageMod = Pages[route];
     try {
-      if (typeof pageMod?.render !== "function") throw new Error("Missing page: " + activeRoute);
+      if (typeof pageMod?.render !== "function") throw new Error("Missing page: " + route);
       pageMod.render(pageMount, {
-        snapshot: snap,
+        snapshot: state.snapshot,
         apiState: state,
         rerender: render,
         markDirty,
@@ -462,16 +488,13 @@
         el("div", { className: "notice danger", text: errorSummary(err) }),
         el("div", { className: "btn-row" }, [
           action("retry", render),
-          activeRoute !== "overview" && action("backOverview", () => navigate("overview")),
+          route !== "overview" && action("backOverview", () => navigate("overview")),
           action("reload", hardReload),
         ]),
       ]));
+      return false;
     }
-
-    const mainCol = el("div", { className: "main-col" }, [topbar, pageMount]);
-    rootEl.append(drawerBackdrop, el("div", { className: "app-shell" }, [sidebar, mainCol]));
-    document.title = `${t(curRouteObj.labelKey)} · ${t("app.name")}`;
-    requestAnimationFrame(() => Optics.syncSegmentedThumbs(rootEl));
+    return true;
   }
 
   function cleanSearch(search) {
@@ -525,9 +548,29 @@
     rootEl.appendChild(card);
   }
 
+  function shellStructure(state) {
+    const op = state.unknownWriteOp;
+    const webMode = state.snapshot?.maintenance?.web_mode;
+    return JSON.stringify([
+      state.authenticated, state.mockMode, Boolean(state.conflictActive),
+      op?.opId, op?.cmd, Boolean(state.offlineActive), Boolean(state.stale),
+      Boolean(webMode && webMode !== "pinn"),
+    ]);
+  }
+
+  function snapshotSignature(state, structure) {
+    try {
+      return JSON.stringify([activeRoute, structure, state.rev, state.snapshot]);
+    } catch {
+      return null;
+    }
+  }
+
   function render() {
     const rootEl = document.getElementById("app");
     if (!rootEl) return;
+    mountedShell = null;
+    renderedSignature = null;
     try {
       UI.clear(rootEl);
       const state = Api.getState();
@@ -536,16 +579,16 @@
         document.title = I18n.t("app.name");
         renderLoginView(rootEl, state);
       } else {
-        renderAppShell(rootEl, state);
+        const signature = snapshotSignature(state, shellStructure(state));
+        if (renderAppShell(rootEl, state)) renderedSignature = signature;
       }
     } catch (err) {
       renderFatalFallback(rootEl, err, "render");
     }
   }
 
-  function canRefresh(route) {
-    const st = Api.getState();
-    if (!st.authenticated || document.hidden || st.conflictActive || st.unknownWriteOp || st.mutating) return false;
+  function canRefresh(route, st) {
+    if (document.hidden || st.mutating) return false;
     if (route !== activeRoute || !["overview", "cellular", "network", "clients", "device"].includes(route)) return false;
     if (document.getElementById("modal-root")?.hasChildNodes()) return false;
     if (document.activeElement?.matches("input, select, textarea")) return false;
@@ -554,12 +597,39 @@
 
   let refreshing = false;
   async function refreshPage(route, force) {
-    if (refreshing || !canRefresh(route)) return;
+    const before = Api.getState();
+    if (refreshing || !before.authenticated || before.conflictActive || before.unknownWriteOp ||
+        !canRefresh(route, before)) return;
     refreshing = true;
     try {
       await Api.fetchSnapshot(force);
       // Recheck after I/O. The user may have started editing while the GET was in flight.
-      if (canRefresh(route)) render();
+      const state = Api.getState();
+      if (!canRefresh(route, state)) return;
+      const rootEl = document.getElementById("app");
+      if (!rootEl) return;
+      const structure = shellStructure(state);
+      const signature = snapshotSignature(state, structure);
+      const shell = mountedShell;
+      if (!state.authenticated || shell?.route !== route || shell.structure !== structure ||
+          rootEl.querySelector(".page-content") !== shell.pageMount) {
+        render();
+        return;
+      }
+      if (!force && signature !== null && signature === renderedSignature) return;
+
+      try {
+        renderedSignature = null;
+        UI.clear(shell.pageMount);
+        const rendered = renderPageContent(shell.pageMount, state, route, shell.markDirty);
+        shell.updateShell(state);
+        if (rendered) renderedSignature = signature;
+        requestAnimationFrame(() => Optics.syncSegmentedThumbs(shell.pageMount, { smooth: false }));
+      } catch (err) {
+        mountedShell = null;
+        renderedSignature = null;
+        renderFatalFallback(rootEl, err, "render");
+      }
     } finally {
       refreshing = false;
     }

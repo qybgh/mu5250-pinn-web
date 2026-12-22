@@ -253,9 +253,13 @@
   box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.30);
   pointer-events: none;
   z-index: 0;
+  opacity: 0;
   transition: transform var(--dur-spring) var(--ease-spring),
               width var(--dur-spring) var(--ease-spring);
 }
+.seg-thumb.no-transition { transition: none !important; }
+.nav-item .nav-badge[hidden],
+.brand-ver-pill[hidden] { display: none; }
 .seg-thumb::before {
   content: "";
   position: absolute;
@@ -1532,3 +1536,324 @@ html[data-material="prism"] .switch-input:checked + .switch-track {
 .hardware-meter .progress-track { height: 5px; }
 .hardware-panel .pill { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .hardware-warning { color: var(--warn); font-size: 13px; }
+.hardware-thermal-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--surface-divider);
+}
+.hardware-thermal-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* ---- Thermal Policy Management (#device) ---- */
+.thermal-policy-panel .pill {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.thermal-sub-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.thermal-sub-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--surface-divider);
+  background: var(--surface-subtle);
+  overflow-wrap: anywhere;
+}
+.thermal-sub-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.thermal-sub-val {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+.thermal-sub-meta {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.thermal-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.thermal-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.thermal-range {
+  width: 100%;
+  min-height: var(--tap-min);
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.thermal-range:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.thermal-risk-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.thermal-risk-table th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--surface-border);
+}
+.thermal-risk-table td {
+  padding: 9px 8px;
+  border-bottom: 1px solid var(--surface-divider);
+  color: var(--text-primary);
+  vertical-align: middle;
+  overflow-wrap: anywhere;
+}
+.thermal-risk-table tr:last-child td {
+  border-bottom: none;
+}
+.thermal-risk-target.is-relaxed {
+  color: var(--warn-text);
+  font-weight: 700;
+}
+.thermal-risk-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: var(--tap-min);
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+  cursor: pointer;
+}
+.thermal-risk-check-input {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+  flex-shrink: 0;
+  accent-color: var(--danger-solid);
+  cursor: pointer;
+}
+@media (max-width: 680px) {
+  .thermal-sub-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ---- Cellular APN Management (#cellular) ---- */
+.apn-panel .pill {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.apn-head-actions {
+  min-width: 0;
+  max-width: 100%;
+}
+.apn-collapse-pill {
+  min-width: 0;
+  max-width: 100%;
+}
+.apn-toggle-btn {
+  flex-shrink: 0;
+}
+.apn-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--surface-divider);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+.apn-summary-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.apn-summary-active {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  font-size: 13px;
+  color: var(--text-primary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apn-summary-label {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+.apn-summary-val {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.apn-section-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--surface-divider);
+  min-width: 0;
+}
+.apn-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.apn-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.apn-desktop .data-table td.apn-cell-wrap {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 240px;
+}
+.apn-mobile-list {
+  display: none;
+}
+.apn-mobile-card {
+  min-width: 0;
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  background: var(--surface-bg);
+  color: var(--text-primary);
+  font-size: 13px;
+  padding: 12px;
+}
+.apn-mobile-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.apn-mobile-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 8px;
+  margin: 10px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-divider);
+  overflow-wrap: anywhere;
+}
+.apn-mobile-card dt {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.apn-mobile-card dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.apn-mobile-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--surface-divider);
+}
+.apn-form-box {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--surface-border);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+.apn-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.apn-form-title {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+.apn-check-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--tap-min);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.apn-check-input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.apn-check-input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (max-width: 680px) {
+  .apn-desktop {
+    display: none;
+  }
+  .apn-mobile-list {
+    display: grid;
+    gap: 10px;
+  }
+}

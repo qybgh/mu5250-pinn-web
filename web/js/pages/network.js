@@ -111,6 +111,7 @@
       dl_mbps: dlMbps,
       live_ul_mbps: liveUlMbps,
       live_dl_mbps: liveDlMbps,
+      reflectors: typeof net.reflectors === "string" ? net.reflectors : "",
       rtt_ms: rttMs,
       auto_trigger_reason: reason,
       stock_override_active: Boolean(net.stock_override_active),
@@ -151,6 +152,7 @@
       cpu_boost_on_sw: net.cpu_boost_known ? Boolean(net.cpu_boost_on_sw) : false,
       ul_mbps: net.ul_mbps,
       dl_mbps: net.dl_mbps,
+      reflectors: net.reflectors,
       rtt_ms: net.rtt_ms,
     };
   }
@@ -165,6 +167,7 @@
       (!a.cpu_boost_known || a.cpu_boost_on_sw === Boolean(b.cpu_boost_on_sw)) &&
       a.ul_mbps === b.ul_mbps &&
       a.dl_mbps === b.dl_mbps &&
+      a.reflectors === b.reflectors &&
       a.rtt_ms === b.rtt_ms
     );
   }
@@ -239,6 +242,7 @@
         cpu_boost_on_sw: net.cpu_boost_on_sw,
         ul_mbps: String(net.ul_mbps),
         dl_mbps: String(net.dl_mbps),
+        reflectors: net.reflectors,
         rtt_ms: String(net.rtt_ms),
       };
     } else {
@@ -251,10 +255,11 @@
     let cpuBoostVal = Boolean(advDraft.cpu_boost_on_sw);
     let ulInp = null;
     let dlInp = null;
+    let reflectorsInp = null;
     let rttInp = null;
 
     function syncDraftFromControls(forceDirty) {
-      if (!advDraft || !ulInp || !dlInp || !rttInp) return;
+      if (!advDraft || !ulInp || !dlInp || !rttInp || !reflectorsInp) return;
       const mutated =
         advDraft.dl_shaping !== dlShapingVal ||
         advDraft.autorate !== autorateVal ||
@@ -262,6 +267,7 @@
         advDraft.cpu_boost_on_sw !== cpuBoostVal ||
         advDraft.ul_mbps !== ulInp.value ||
         advDraft.dl_mbps !== dlInp.value ||
+        advDraft.reflectors !== reflectorsInp.value ||
         advDraft.rtt_ms !== rttInp.value;
       advDraft.dl_shaping = dlShapingVal;
       advDraft.autorate = autorateVal;
@@ -269,6 +275,7 @@
       advDraft.cpu_boost_on_sw = cpuBoostVal;
       advDraft.ul_mbps = ulInp.value;
       advDraft.dl_mbps = dlInp.value;
+      advDraft.reflectors = reflectorsInp.value;
       advDraft.rtt_ms = rttInp.value;
       if (forceDirty || mutated) {
         advDraft.editSeq = (advDraft.editSeq || 0) + 1;
@@ -281,6 +288,7 @@
         (net.cpu_boost_known && Boolean(b.cpu_boost_known) && cpuBoostVal !== b.cpu_boost_on_sw) ||
         ulInp.value.trim() !== String(b.ul_mbps) ||
         dlInp.value.trim() !== String(b.dl_mbps) ||
+        reflectorsInp.value.trim() !== b.reflectors ||
         rttInp.value.trim() !== String(b.rtt_ms);
       if (forceDirty || hasDiff) {
         advDraft.dirty = true;
@@ -588,6 +596,17 @@
       onChange: () => { syncDraftFromControls(true); updateAdvSummary(); },
     });
 
+    reflectorsInp = el("input", {
+      type: "text",
+      className: "input",
+      value: advDraft.reflectors,
+      maxLength: 255,
+      placeholder: "1.1.1.1, 223.5.5.5",
+      "aria-label": t("network.customReflectors"),
+      onInput: () => syncDraftFromControls(true),
+      onChange: () => syncDraftFromControls(true),
+    });
+
     const dlHint = el("span", {
       className: "field-hint",
       style: dlShapingVal ? "display:none" : "",
@@ -701,6 +720,11 @@
             el("span", { className: "field-label", text: t("network.rttMs") }),
             rttInp,
           ]),
+          el("label", { className: "field field-full" }, [
+            el("span", { className: "field-label", text: t("network.customReflectors") }),
+            reflectorsInp,
+            el("span", { className: "field-hint", text: t("network.customReflectorsHint") }),
+          ]),
         ]),
         el("div", { className: "btn-row" }, [
           el("button", {
@@ -758,6 +782,8 @@
               }
               if (ulVal !== base.ul_mbps) diffPayload.ul_mbps = ulVal;
               if (dlVal !== base.dl_mbps && (dlShapingVal || dlEdited)) diffPayload.dl_mbps = dlVal;
+              const reflectors = reflectorsInp.value.trim();
+              if (reflectors !== base.reflectors) diffPayload.reflectors = reflectors;
               if (rttVal !== base.rtt_ms) diffPayload.rtt_ms = rttVal;
 
               if (Object.keys(diffPayload).length === 0) {

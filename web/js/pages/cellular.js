@@ -24,6 +24,614 @@
   let simPollTimer = null;
   let activeBandTab = "nr_sa";
 
+  const apnUtf8Encoder = typeof TextEncoder === "function" ? new TextEncoder() : null;
+  const subscribedApnApis = new Map();
+  const hookedRefreshBtns = typeof WeakSet === "function" ? new WeakSet() : new Set();
+
+  let apnState = null;
+  let apnDraft = null;
+  let apnExpanded = false;
+  let apnFocusNameNextRender = false;
+  let apnRouteActive = false;
+  let apnHashWatcherBound = false;
+  let apnSessionGen = 0;
+  let apnFetchGen = 0;
+  let apnFetchInFlight = false;
+  let apnFetchPromise = null;
+  let apnNeedsRefresh = false;
+  let apnResyncBlockedKey = null;
+  let apnLastSyncedRev = null;
+  let apnLastSimSlot = null;
+  let apnFetchedForSimSlot = null;
+  let apnWasSimSwitching = false;
+  let apnSawConflict = false;
+  let apnSawOffline = false;
+  let apnSawUnknownWrite = false;
+  let activeApnModalClose = null;
+  let apnModalGen = 0;
+  let otherCellularDirty = false;
+  let mountedRootEl = null;
+  let mountedApnPanelEl = null;
+  let mountedCtx = null;
+
+  function utf8ByteLength(str) {
+    const s = String(str ?? "");
+    if (apnUtf8Encoder) return apnUtf8Encoder.encode(s).length;
+    if (typeof Buffer !== "undefined" && typeof Buffer.byteLength === "function") {
+      return Buffer.byteLength(s, "utf8");
+    }
+    return unescape(encodeURIComponent(s)).length;
+  }
+
+  function hasForbiddenApnSeq(str) {
+    const s = String(str ?? "");
+    for (let i = 0; i < s.length; i++) {
+      const code = s.charCodeAt(i);
+      if (code < 0x20 || code === 0x7f) return true;
+    }
+    return (
+      s.includes("'") ||
+      s.includes('"') ||
+      s.includes("\\") ||
+      s.includes(";") ||
+      s.includes("--") ||
+      s.includes("/*") ||
+      s.includes("*/") ||
+      s.includes("($)")
+    );
+  }
+
+  function validateApnFormInput(draft, manuList) {
+    if (!draft || typeof draft !== "object") return "cellular.apnErrName";
+    const name = String(draft.profile_name ?? "");
+    const nameBytes = utf8ByteLength(name);
+    if (!name.trim() || nameBytes < 1 || nameBytes > 32 || hasForbiddenApnSeq(name)) {
+      return "cellular.apnErrName";
+    }
+    if (
+      Array.isArray(manuList) &&
+      manuList.some((m) => m && m.profile_id !== draft.profile_id && m.profile_name === name)
+    ) {
+      return "cellular.apnErrDuplicateName";
+    }
+    const apn = String(draft.apn ?? "");
+    const apnBytes = utf8ByteLength(apn);
+    if (
+      apnBytes < 1 ||
+      apnBytes > 63 ||
+      !/^[A-Za-z0-9._-]+$/.test(apn) ||
+      apn.startsWith(".") ||
+      apn.endsWith(".") ||
+      apn.includes("..")
+    ) {
+      return "cellular.apnErrApn";
+    }
+    const user = String(draft.username ?? "");
+    if (utf8ByteLength(user) > 64 || hasForbiddenApnSeq(user)) {
+      return "cellular.apnErrUser";
+    }
+    if (!draft.clear_password) {
+      const pass = String(draft.password ?? "");
+      if (utf8ByteLength(pass) > 64 || hasForbiddenApnSeq(pass)) {
+        return "cellular.apnErrPass";
+      }
+    }
+    return "";
+  }
+
+  function normalizeApnState(raw, fallbackSlot) {
+    const src = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+    const slot = (src.sim_slot === 1 || src.sim_slot === 2)
+      ? src.sim_slot
+      : (fallbackSlot === 2 ? 2 : 1);
+    const available = src.available === true;
+    const mode = (src.mode === "auto" || src.mode === "manual") ? src.mode : "auto";
+    const rawAct = src.active && typeof src.active === "object" && !Array.isArray(src.active) ? src.active : {};
+    const activeValid = Boolean(available && rawAct.valid === true);
+    const active = {
+      valid: activeValid,
+      profile_id: activeValid && typeof rawAct.profile_id === "string" ? rawAct.profile_id : "",
+      profile_name: activeValid && typeof rawAct.profile_name === "string" ? rawAct.profile_name : "",
+      apn: activeValid && typeof rawAct.apn === "string" ? rawAct.apn : "",
+      pdp_type: activeValid && Number.isInteger(rawAct.pdp_type) ? rawAct.pdp_type : 0,
+      roaming_pdp_type: activeValid && Number.isInteger(rawAct.roaming_pdp_type) ? rawAct.roaming_pdp_type : 0,
+      auth_mode: activeValid && Number.isInteger(rawAct.auth_mode) ? rawAct.auth_mode : 0,
+      username: activeValid && typeof rawAct.username === "string" ? rawAct.username : "",
+      has_password: Boolean(activeValid && rawAct.has_password === true),
+    };
+    const autoList = available && Array.isArray(src.auto_list)
+      ? src.auto_list.filter((x) => x && typeof x === "object").map((x) => ({
+          profile_id: typeof x.profile_id === "string" ? x.profile_id : "",
+          profile_name: typeof x.profile_name === "string" ? x.profile_name : "",
+          apn: typeof x.apn === "string" ? x.apn : "",
+          pdp_type: Number.isInteger(x.pdp_type) ? x.pdp_type : 3,
+          roaming_pdp_type: Number.isInteger(x.roaming_pdp_type) ? x.roaming_pdp_type : 0,
+          auth_mode: Number.isInteger(x.auth_mode) ? x.auth_mode : 0,
+          username: typeof x.username === "string" ? x.username : "",
+          has_password: Boolean(x.has_password === true),
+          enabled: Boolean(x.enabled === true),
+        }))
+      : [];
+    const manuList = available && Array.isArray(src.manu_list)
+      ? src.manu_list.filter((x) => x && typeof x === "object").map((x) => ({
+          profile_id: typeof x.profile_id === "string" ? x.profile_id : "",
+          profile_name: typeof x.profile_name === "string" ? x.profile_name : "",
+          apn: typeof x.apn === "string" ? x.apn : "",
+          pdp_type: Number.isInteger(x.pdp_type) ? x.pdp_type : 3,
+          roaming_pdp_type: Number.isInteger(x.roaming_pdp_type) ? x.roaming_pdp_type : 0,
+          auth_mode: Number.isInteger(x.auth_mode) ? x.auth_mode : 0,
+          username: typeof x.username === "string" ? x.username : "",
+          has_password: Boolean(x.has_password === true),
+          enabled: Boolean(x.enabled === true),
+          is_default: Boolean(x.is_default === true || x.profile_id === "manu1"),
+        }))
+      : [];
+    return {
+      available,
+      sim_slot: slot,
+      sim_switching: Boolean(src.sim_switching === true),
+      mode,
+      enabled_manu_id: typeof src.enabled_manu_id === "string" ? src.enabled_manu_id : "manu1",
+      max_manual_profiles: Number.isInteger(src.max_manual_profiles) && src.max_manual_profiles > 0
+        ? src.max_manual_profiles
+        : 16,
+      active,
+      auto_list: autoList,
+      manu_list: manuList,
+      synced_rev: typeof src.synced_rev === "number" ? src.synced_rev : null,
+    };
+  }
+
+  function isNodeInside(container, target) {
+    if (!container || !target) return false;
+    if (container === target) return true;
+    if (typeof container.contains === "function") return container.contains(target);
+    let cur = target;
+    while (cur) {
+      if (cur === container) return true;
+      cur = cur.parent || cur.parentNode || null;
+    }
+    return false;
+  }
+
+  function clearFocusedApnInput() {
+    if (typeof document === "undefined" || !document.activeElement || !mountedApnPanelEl) return;
+    if (isNodeInside(mountedApnPanelEl, document.activeElement)) {
+      if (typeof document.activeElement.blur === "function") document.activeElement.blur();
+      if (document.activeElement && isNodeInside(mountedApnPanelEl, document.activeElement)) {
+        document.activeElement = null;
+      }
+    }
+  }
+
+  function wipeApnDraft() {
+    if (apnDraft) {
+      apnDraft.password = "";
+      apnDraft.username = "";
+      apnDraft.profile_name = "";
+      apnDraft.apn = "";
+      apnDraft = null;
+    }
+    apnFocusNameNextRender = false;
+  }
+
+  function dismissApnModal() {
+    apnModalGen += 1;
+    const closeFn = activeApnModalClose;
+    activeApnModalClose = null;
+    if (typeof closeFn === "function") {
+      closeFn();
+    }
+  }
+
+  function syncCellularDirtyAttr(targetRoot) {
+    if (!targetRoot) return;
+    const shouldDirty = Boolean(apnDraft || otherCellularDirty);
+    if (shouldDirty) {
+      if (targetRoot.dataset) targetRoot.dataset.dirty = "true";
+      if (typeof targetRoot.setAttribute === "function") targetRoot.setAttribute("data-dirty", "true");
+    } else {
+      if (targetRoot.dataset) delete targetRoot.dataset.dirty;
+      if (typeof targetRoot.removeAttribute === "function") targetRoot.removeAttribute("data-dirty");
+    }
+  }
+
+  function hasNonApnUnsavedEdits(targetRoot) {
+    if (otherCellularDirty) return true;
+    if (!targetRoot || apnDraft) return false;
+    const domDirty = Boolean(
+      (targetRoot.dataset && targetRoot.dataset.dirty === "true") ||
+      (typeof targetRoot.getAttribute === "function" && targetRoot.getAttribute("data-dirty") === "true")
+    );
+    return domDirty;
+  }
+
+  function replaceMountedNode(parentEl, oldEl, newEl) {
+    if (!parentEl || !oldEl || !newEl) return false;
+    if (typeof parentEl.replaceChild === "function" && oldEl.parentNode === parentEl) {
+      parentEl.replaceChild(newEl, oldEl);
+      return true;
+    }
+    if (Array.isArray(parentEl.children)) {
+      const idx = parentEl.children.indexOf(oldEl);
+      if (idx >= 0) {
+        newEl.parent = parentEl;
+        parentEl.children[idx] = newEl;
+        oldEl.parent = null;
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function handleApnSlotChange(nextSlot) {
+    apnFetchGen += 1;
+    apnFetchInFlight = false;
+    apnFetchPromise = null;
+    apnResyncBlockedKey = null;
+    dismissApnModal();
+    clearFocusedApnInput();
+    wipeApnDraft();
+    apnState = null;
+    apnLastSyncedRev = null;
+    apnFetchedForSimSlot = null;
+    apnLastSimSlot = nextSlot;
+    apnNeedsRefresh = true;
+  }
+
+  function wipeApnRuntimeState() {
+    apnFetchGen += 1;
+    apnFetchInFlight = false;
+    apnFetchPromise = null;
+    apnNeedsRefresh = false;
+    apnResyncBlockedKey = null;
+    apnLastSyncedRev = null;
+    apnLastSimSlot = null;
+    apnFetchedForSimSlot = null;
+    apnWasSimSwitching = false;
+    apnExpanded = false;
+    otherCellularDirty = false;
+    dismissApnModal();
+    clearFocusedApnInput();
+    wipeApnDraft();
+    apnState = null;
+    mountedRootEl = null;
+    mountedApnPanelEl = null;
+    mountedCtx = null;
+  }
+
+  function invalidateApnSession() {
+    apnSessionGen += 1;
+    apnRouteActive = false;
+    apnSawConflict = false;
+    apnSawOffline = false;
+    apnSawUnknownWrite = false;
+    wipeApnRuntimeState();
+  }
+
+  function resetApnModuleState() {
+    for (const unsub of subscribedApnApis.values()) {
+      if (typeof unsub === "function") {
+        try { unsub(); } catch (_err) { /* ignore */ }
+      }
+    }
+    subscribedApnApis.clear();
+    invalidateApnSession();
+  }
+
+  function isCellularHash() {
+    if (typeof window === "undefined" || !window.location) return true;
+    const raw = String(window.location.hash || "").replace(/^#\/?/, "").split("?")[0].trim();
+    return raw === "cellular";
+  }
+
+  function isLiveOffline(Api, ctx) {
+    const liveSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+    if (liveSt && typeof liveSt.offlineActive === "boolean") return liveSt.offlineActive;
+    return Boolean(ctx && ctx.apiState && ctx.apiState.offlineActive === true);
+  }
+
+  function getSnapshotSimSlot(snap) {
+    const raw = snap && snap.cellular && snap.cellular.sim ? snap.cellular.sim.current_slot : 1;
+    return raw === 2 ? 2 : 1;
+  }
+
+  function getLiveRev(Api, ctx, fallbackSnap) {
+    const liveSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+    if (liveSt && typeof liveSt.rev === "number" && liveSt.rev > 0) {
+      if (liveSt.snapshot && typeof liveSt.snapshot.rev === "number" && liveSt.snapshot.rev > liveSt.rev) {
+        return liveSt.snapshot.rev;
+      }
+      return liveSt.rev;
+    }
+    if (liveSt && liveSt.snapshot && typeof liveSt.snapshot.rev === "number") return liveSt.snapshot.rev;
+    if (fallbackSnap && typeof fallbackSnap.rev === "number") return fallbackSnap.rev;
+    if (ctx && ctx.snapshot && typeof ctx.snapshot.rev === "number") return ctx.snapshot.rev;
+    return null;
+  }
+
+  function isApnSyncedNow(Api, ctx) {
+    if (apnFetchInFlight || !apnState || !apnState.available) return false;
+    const liveSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+    const liveSnap = (liveSt && liveSt.snapshot) || (ctx && ctx.snapshot) || null;
+    const liveSlot = getSnapshotSimSlot(liveSnap);
+    if (apnState.sim_slot !== liveSlot) return false;
+    const snapRev = typeof liveSnap?.rev === "number" ? liveSnap.rev : null;
+    const stateRev = (liveSt && typeof liveSt.rev === "number" && liveSt.rev > 0) ? liveSt.rev : snapRev;
+    if (snapRev !== null && apnLastSyncedRev !== snapRev) return false;
+    if (stateRev !== null && apnLastSyncedRev !== stateRev) return false;
+    return true;
+  }
+
+  let buildApnPanelForMounted = null;
+
+  function replaceMountedApnPanel() {
+    if (!mountedRootEl || !mountedApnPanelEl || !mountedCtx || typeof buildApnPanelForMounted !== "function") {
+      return false;
+    }
+    const nextPanel = buildApnPanelForMounted(mountedRootEl, mountedCtx);
+    if (!nextPanel) return false;
+    const ok = replaceMountedNode(mountedRootEl, mountedApnPanelEl, nextPanel);
+    if (ok) {
+      mountedApnPanelEl = nextPanel;
+      syncCellularDirtyAttr(mountedRootEl);
+    }
+    return ok;
+  }
+
+  function updateApnUiAfterFetch(ctx) {
+    if (mountedRootEl && mountedApnPanelEl && hasNonApnUnsavedEdits(mountedRootEl)) {
+      if (replaceMountedApnPanel()) return;
+    }
+    if (ctx && typeof ctx.rerender === "function") {
+      ctx.rerender();
+    } else {
+      replaceMountedApnPanel();
+    }
+  }
+
+  function ensureApnLifecycleWatchers(Api) {
+    if (!apnHashWatcherBound && typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      apnHashWatcherBound = true;
+      window.addEventListener("hashchange", () => {
+        if (!isCellularHash()) {
+          apnRouteActive = false;
+          wipeApnRuntimeState();
+        }
+      });
+    }
+    if (Api && typeof Api.subscribe === "function" && !subscribedApnApis.has(Api)) {
+      const unsub = Api.subscribe((st) => {
+        if (!st || !st.authenticated) {
+          invalidateApnSession();
+          return;
+        }
+        if (st.offlineActive) {
+          apnSawOffline = true;
+          dismissApnModal();
+        } else if (apnSawOffline) {
+          apnSawOffline = false;
+          apnNeedsRefresh = true;
+          apnResyncBlockedKey = null;
+        }
+        if (st.conflictActive) apnSawConflict = true;
+        else if (apnSawConflict) {
+          apnSawConflict = false;
+          apnNeedsRefresh = true;
+          apnResyncBlockedKey = null;
+        }
+        if (st.unknownWriteOp) apnSawUnknownWrite = true;
+        else if (apnSawUnknownWrite) {
+          apnSawUnknownWrite = false;
+          apnNeedsRefresh = true;
+          apnResyncBlockedKey = null;
+        }
+        if (st.snapshot && st.snapshot.cellular && st.snapshot.cellular.sim) {
+          const snapSlot = getSnapshotSimSlot(st.snapshot);
+          const prevSlot = apnLastSimSlot !== null
+            ? apnLastSimSlot
+            : (apnState ? apnState.sim_slot : null);
+          if (prevSlot !== null && snapSlot !== prevSlot) {
+            handleApnSlotChange(snapSlot);
+            syncCellularDirtyAttr(mountedRootEl);
+            if (apnRouteActive && mountedRootEl && mountedCtx) {
+              const nextCtx = { ...mountedCtx, snapshot: st.snapshot, apiState: st };
+              mountedCtx = nextCtx;
+              replaceMountedApnPanel();
+              const rawSw = Boolean(
+                simSwitchVerifying ||
+                st.snapshot.cellular.sim.switch_status === "switching"
+              );
+              if (!st.offlineActive && !rawSw) {
+                fetchApnState(Api, nextCtx);
+              }
+            }
+          }
+        }
+      });
+      subscribedApnApis.set(Api, unsub);
+    }
+  }
+
+  function hookTopbarRefreshButton() {
+    if (typeof document === "undefined" || typeof document.getElementById !== "function") return;
+    const run = () => {
+      const appRoot = document.getElementById("app");
+      if (!appRoot) return;
+      let btn = null;
+      if (typeof appRoot.all === "function") {
+        btn = appRoot.all().find((n) => String(n.className || "").split(" ").includes("refresh-button")) || null;
+      } else if (typeof appRoot.querySelector === "function") {
+        btn = appRoot.querySelector(".refresh-button");
+      }
+      if (!btn || hookedRefreshBtns.has(btn)) return;
+      hookedRefreshBtns.add(btn);
+      if (btn.events && typeof btn.events.click === "function") {
+        const prev = btn.events.click;
+        btn.events.click = (ev) => {
+          apnNeedsRefresh = true;
+          apnResyncBlockedKey = null;
+          return prev(ev);
+        };
+      } else if (typeof btn.addEventListener === "function") {
+        btn.addEventListener("click", () => {
+          apnNeedsRefresh = true;
+          apnResyncBlockedKey = null;
+        }, true);
+      }
+    };
+    if (typeof queueMicrotask === "function") queueMicrotask(run);
+    else Promise.resolve().then(run);
+  }
+
+  function fetchApnState(Api, ctx, opts) {
+    const options = opts || {};
+    if (!Api || typeof Api.rpcRead !== "function") return Promise.resolve(false);
+    if (isLiveOffline(Api, ctx)) return Promise.resolve(false);
+    const myGen = ++apnFetchGen;
+    const mySession = apnSessionGen;
+    apnFetchInFlight = true;
+    apnNeedsRefresh = false;
+    apnResyncBlockedKey = null;
+
+    const runAttempt = async (resyncAttempt) => {
+      const reqSt = typeof Api.getState === "function" ? Api.getState() : null;
+      const reqSnap = (reqSt && reqSt.snapshot) || (ctx && ctx.snapshot) || null;
+      const reqSlot = getSnapshotSimSlot(reqSnap);
+      const reqRev = getLiveRev(Api, ctx, reqSnap);
+
+      const res = await Api.rpcRead("cellular.apn_get", {});
+      if (mySession !== apnSessionGen || !apnRouteActive || myGen !== apnFetchGen) {
+        if (myGen === apnFetchGen) {
+          apnFetchInFlight = false;
+          apnFetchPromise = null;
+        }
+        return false;
+      }
+
+      const liveSt = typeof Api.getState === "function" ? Api.getState() : null;
+      if (liveSt && liveSt.authenticated === false) {
+        if (myGen === apnFetchGen) {
+          apnFetchInFlight = false;
+          apnFetchPromise = null;
+        }
+        return false;
+      }
+      const liveSnap = (liveSt && liveSt.snapshot) || (ctx && ctx.snapshot) || null;
+      const liveSlot = getSnapshotSimSlot(liveSnap);
+      const liveRev = getLiveRev(Api, ctx, liveSnap);
+      const liveSimSwitching = Boolean(
+        simSwitchVerifying ||
+        (liveSnap && liveSnap.cellular && liveSnap.cellular.sim && liveSnap.cellular.sim.switch_status === "switching")
+      );
+
+      const respHasSlot = Boolean(
+        res && res.ok && res.data && typeof res.data === "object" && Number.isInteger(res.data.sim_slot)
+      );
+      const respHasRev = Boolean(res && typeof res.rev === "number");
+      const slotMismatch = (reqSlot !== liveSlot) || (respHasSlot && res.data.sim_slot !== liveSlot);
+      const revMismatch = Boolean(respHasRev && liveRev !== null && res.rev !== liveRev);
+
+      if (slotMismatch || revMismatch) {
+        // W13-B-P1-05: Discard mismatched APN payload and bound resync to at most 1 snapshot refresh + retry.
+        apnState = null;
+        apnLastSyncedRev = null;
+        apnFetchedForSimSlot = null;
+        apnLastSimSlot = liveSlot;
+
+        const canRetryOnce = Boolean(
+          resyncAttempt === 0 &&
+          mySession === apnSessionGen &&
+          apnRouteActive &&
+          myGen === apnFetchGen &&
+          !isLiveOffline(Api, ctx) &&
+          !liveSimSwitching
+        );
+        if (canRetryOnce) {
+          if (typeof Api.fetchSnapshot === "function") {
+            try {
+              await Api.fetchSnapshot(true);
+            } catch (_err) {
+              // Fall through to bounded attempt 1 / stop
+            }
+          }
+          if (mySession !== apnSessionGen || !apnRouteActive || myGen !== apnFetchGen) {
+            if (myGen === apnFetchGen) {
+              apnFetchInFlight = false;
+              apnFetchPromise = null;
+            }
+            return false;
+          }
+          const postSt = typeof Api.getState === "function" ? Api.getState() : null;
+          const postSnap = (postSt && postSt.snapshot) || (ctx && ctx.snapshot) || null;
+          const postSwitching = Boolean(
+            simSwitchVerifying ||
+            (postSnap && postSnap.cellular && postSnap.cellular.sim && postSnap.cellular.sim.switch_status === "switching")
+          );
+          if ((!postSt || postSt.authenticated !== false) && !isLiveOffline(Api, ctx) && !postSwitching) {
+            return runAttempt(1);
+          }
+        }
+
+        // Still mismatched at resyncAttempt >= 1 (or unable to retry): STOP immediately!
+        const stopSt = typeof Api.getState === "function" ? Api.getState() : null;
+        const stopSnap = (stopSt && stopSt.snapshot) || (ctx && ctx.snapshot) || null;
+        const stopSlot = getSnapshotSimSlot(stopSnap);
+        const stopRev = getLiveRev(Api, ctx, stopSnap);
+        apnResyncBlockedKey = `${stopSlot}:${stopRev ?? "null"}`;
+        apnLastSimSlot = stopSlot;
+        apnNeedsRefresh = false;
+        if (myGen === apnFetchGen) {
+          apnFetchInFlight = false;
+          apnFetchPromise = null;
+        }
+        if (!options.skipRerender) {
+          updateApnUiAfterFetch(ctx);
+        }
+        return false;
+      }
+
+      apnResyncBlockedKey = null;
+      const syncedRev = respHasRev ? res.rev : (liveRev !== null ? liveRev : reqRev);
+      if (res && res.ok && res.data && typeof res.data === "object") {
+        apnState = normalizeApnState(res.data, liveSlot);
+      } else {
+        apnState = normalizeApnState({ available: false, sim_slot: liveSlot }, liveSlot);
+      }
+      apnState.synced_rev = syncedRev;
+      apnFetchedForSimSlot = liveSlot;
+      apnLastSimSlot = liveSlot;
+      apnLastSyncedRev = syncedRev;
+      if (myGen === apnFetchGen) {
+        apnFetchInFlight = false;
+        apnFetchPromise = null;
+      }
+      if (!options.skipRerender) {
+        updateApnUiAfterFetch(ctx);
+      }
+      return Boolean(apnState && apnState.available);
+    };
+
+    const runPromise = runAttempt(Number(options.resyncAttempt || 0));
+    apnFetchPromise = runPromise;
+    return runPromise;
+  }
+
+  function fmtPdpLabel(pdp, t) {
+    if (pdp === 1 || pdp === 2 || pdp === 3) return t(`cellular.apnPdp.${pdp}`);
+    return t("common.unknown");
+  }
+
+  function fmtRoamPdpLabel(pdp, t) {
+    if (pdp === 0 || pdp === 1 || pdp === 2 || pdp === 3) return t(`cellular.apnPdp.${pdp}`);
+    return t("common.unknown");
+  }
+
+  function fmtAuthLabel(auth, t) {
+    if (auth === 0 || auth === 1 || auth === 2 || auth === 3) return t(`cellular.apnAuth.${auth}`);
+    return t("common.unknown");
+  }
+
   function clearIdentityState(rerender) {
     identitySecret = null;
     identityCountdown = 0;
@@ -61,6 +669,68 @@
     const pdu = cell.pdu || {};
     const locks = cell.locks || {};
     const carriers = Array.isArray(radio.carriers) ? radio.carriers : [];
+
+    apnRouteActive = true;
+    otherCellularDirty = false;
+    mountedRootEl = rootEl;
+    mountedCtx = ctx;
+    ensureApnLifecycleWatchers(Api);
+    hookTopbarRefreshButton();
+
+    const markOtherPanelDirty = () => {
+      otherCellularDirty = true;
+      syncCellularDirtyAttr(rootEl);
+      if (typeof ctx.markDirty === "function") ctx.markDirty();
+    };
+
+    const curSimSlot = getSnapshotSimSlot(snap);
+    const offlineActive = isLiveOffline(Api, ctx);
+    if (offlineActive) {
+      apnSawOffline = true;
+      dismissApnModal();
+    }
+    if (ctx.apiState && ctx.apiState.conflictActive) apnSawConflict = true;
+    if (ctx.apiState && ctx.apiState.unknownWriteOp) apnSawUnknownWrite = true;
+
+    const slotChanged = (apnLastSimSlot !== null && curSimSlot !== apnLastSimSlot) ||
+      (apnState !== null && curSimSlot !== apnState.sim_slot && apnFetchedForSimSlot !== curSimSlot);
+    if (slotChanged) {
+      handleApnSlotChange(curSimSlot);
+    } else if (apnLastSimSlot === null) {
+      apnLastSimSlot = curSimSlot;
+    }
+
+    const rawSimSwitching = Boolean(simSwitchVerifying || sim.switch_status === "switching");
+    if (apnWasSimSwitching && !rawSimSwitching) {
+      apnNeedsRefresh = true;
+      apnResyncBlockedKey = null;
+    }
+    apnWasSimSwitching = rawSimSwitching;
+
+    const liveRevForRender = getLiveRev(Api, ctx, snap);
+    const curBlockKey = `${curSimSlot}:${liveRevForRender ?? "null"}`;
+    if (apnResyncBlockedKey !== null && (apnNeedsRefresh || slotChanged || apnResyncBlockedKey !== curBlockKey)) {
+      apnResyncBlockedKey = null;
+    }
+    const revChangedWhileIdle = Boolean(
+      !apnDraft &&
+      apnState !== null &&
+      apnLastSyncedRev !== null &&
+      liveRevForRender !== null &&
+      liveRevForRender !== apnLastSyncedRev
+    );
+    const shouldFetchApn = Boolean(
+      !offlineActive &&
+      !rawSimSwitching &&
+      !apnFetchInFlight &&
+      apnResyncBlockedKey === null &&
+      (apnState === null || apnNeedsRefresh || slotChanged || revChangedWhileIdle)
+    );
+    if (shouldFetchApn) {
+      fetchApnState(Api, ctx);
+    }
+
+    syncCellularDirtyAttr(rootEl);
 
     function mobileCarrier(c) {
       const signal = (n, unit) => n == null || n === "" ? "—" : `${n} ${unit}`;
@@ -170,7 +840,7 @@
 
     const ratModes = ["WL_AND_5G", "Only_5G", "Only_LTE", "LTE_AND_5G", "WCDMA_AND_LTE", "Only_WCDMA"]
       .map(value => ({ value, label: t("cellular.mode." + value) }));
-    const ratSelect = el("select", { className: "select" }, ratModes.map((m) =>
+    const ratSelect = el("select", { className: "select", onChange: () => markOtherPanelDirty() }, ratModes.map((m) =>
       el("option", { value: m.value, text: m.label, selected: radio.net_select === m.value })
     ));
 
@@ -239,6 +909,807 @@
     ]);
     rootEl.appendChild(el("div", { className: "grid-2" }, [qosPanel, dataPanel]));
 
+    // 2.5. Cellular APN Management Panel (below QoS+Data grid-2, above Band Lock; ZERO nested .panel)
+    buildApnPanelForMounted = function buildApnPanel(panelRootEl, panelCtx) {
+      const liveSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+      const liveSnap = (liveSt && liveSt.snapshot) || (panelCtx && panelCtx.snapshot) || snap;
+      const liveSim = (liveSnap && liveSnap.cellular && liveSnap.cellular.sim) || sim;
+      const panelSlot = getSnapshotSimSlot(liveSnap);
+      const panelOffline = isLiveOffline(Api, panelCtx);
+      const isApnSimSwitching = Boolean(
+        (apnState && apnState.sim_switching) ||
+        simSwitchVerifying ||
+        liveSim.switch_status === "switching"
+      );
+      const apnAvailable = Boolean(!panelOffline && apnState && apnState.available && apnState.sim_slot === panelSlot);
+      const apnSynced = isApnSyncedNow(Api, panelCtx);
+      const apnBaseDisabled = Boolean(panelOffline || !apnAvailable || isApnSimSwitching);
+      const apnWritesDisabled = Boolean(apnBaseDisabled || !apnSynced);
+      // Keep open draft form inputs editable while background rev syncs; Save enforces fresh sync before confirming/writing.
+      const apnFormControlsDisabled = Boolean(apnBaseDisabled || apnFetchInFlight);
+      const apnTargetSlot = apnAvailable ? apnState.sim_slot : panelSlot;
+      const apnAutoList = apnAvailable ? apnState.auto_list : [];
+      const apnManuList = apnAvailable ? apnState.manu_list : [];
+      const apnMaxManual = (apnState && apnState.max_manual_profiles) || 16;
+
+      function canExecuteApnWriteNow() {
+        if (!apnRouteActive) return false;
+        const curSt = Api && typeof Api.getState === "function" ? Api.getState() : null;
+        if ((curSt && curSt.authenticated === false) || (panelCtx.apiState && panelCtx.apiState.authenticated === false)) {
+          return false;
+        }
+        if (isLiveOffline(Api, panelCtx)) return false;
+        const curSnap = (curSt && curSt.snapshot) || panelCtx.snapshot;
+        const curSim = (curSnap && curSnap.cellular && curSnap.cellular.sim) || {};
+        if (!apnState || !apnState.available || apnState.sim_switching || simSwitchVerifying || curSim.switch_status === "switching") {
+          return false;
+        }
+        if (!isApnSyncedNow(Api, panelCtx)) return false;
+        return true;
+      }
+
+      function openApnConfirmModal({ title, message, confirmLabel, danger, onConfirm }) {
+        dismissApnModal();
+        const myModalGen = ++apnModalGen;
+        const mySession = apnSessionGen;
+        const closeFn = window.PinnUI.confirmModal({
+          title,
+          message,
+          confirmLabel,
+          danger,
+          onConfirm: async () => {
+            if (myModalGen !== apnModalGen || mySession !== apnSessionGen) return false;
+            if (!canExecuteApnWriteNow()) {
+              dismissApnModal();
+              updateApnUiAfterFetch(panelCtx);
+              return false;
+            }
+            activeApnModalClose = null;
+            await onConfirm();
+            return true;
+          },
+        });
+        activeApnModalClose = closeFn;
+      }
+
+      async function executeApnMutation(cmd, payload, mutOpts) {
+        const options = mutOpts || {};
+        const mySession = apnSessionGen;
+        if (!canExecuteApnWriteNow()) {
+          updateApnUiAfterFetch(panelCtx);
+          return { ok: false, error: "agent_unavailable" };
+        }
+        const res = await Api.rpcMutate(cmd, payload);
+        if (mySession !== apnSessionGen || !apnRouteActive) return res;
+
+        if (res && res.ok) {
+          if (options.clearDraftOnOk) wipeApnDraft();
+          if (options.deletedProfileId && apnDraft && apnDraft.profile_id === options.deletedProfileId) {
+            wipeApnDraft();
+          }
+          toast(t("common.saved"), "ok");
+          await fetchApnState(Api, panelCtx, { skipRerender: true });
+          updateApnUiAfterFetch(panelCtx);
+          return res;
+        }
+
+        const errCode = (res && res.error) || "rpc_failed";
+        if (errCode === "apn_state_uncertain") {
+          toast(I18n.errText("apn_state_uncertain"), "warn");
+          await Api.fetchSnapshot(true);
+          if (mySession !== apnSessionGen || !apnRouteActive) return res;
+          await fetchApnState(Api, panelCtx, { skipRerender: true });
+          updateApnUiAfterFetch(panelCtx);
+          return res;
+        }
+        if (errCode === "apn_slot_mismatch") {
+          wipeApnDraft();
+          toast(I18n.errText("apn_slot_mismatch"), "warn");
+          await Api.fetchSnapshot(true);
+          if (mySession !== apnSessionGen || !apnRouteActive) return res;
+          await fetchApnState(Api, panelCtx, { skipRerender: true });
+          updateApnUiAfterFetch(panelCtx);
+          return res;
+        }
+        if (res && (res.state === "conflict" || errCode === "rev_mismatch" || res.state === "unknown" || errCode === "write_outcome_unknown")) {
+          toast(I18n.errText(errCode), "warn");
+          updateApnUiAfterFetch(panelCtx);
+          return res;
+        }
+
+        toast(I18n.errText(errCode), "danger");
+        if (!isLiveOffline(Api, panelCtx)) {
+          await fetchApnState(Api, panelCtx, { skipRerender: true });
+        }
+        updateApnUiAfterFetch(panelCtx);
+        return res;
+      }
+
+      function openCreateApnDraft() {
+        apnExpanded = true;
+        apnDraft = {
+          mode: "create",
+          sim_slot: apnTargetSlot,
+          profile_id: "",
+          has_saved_password: false,
+          profile_name: "",
+          apn: "",
+          pdp_type: 3,
+          roaming_pdp_type: 3,
+          auth_mode: 0,
+          username: "",
+          password: "",
+          clear_password: false,
+        };
+        apnFocusNameNextRender = true;
+      }
+
+      function openEditApnDraft(item) {
+        apnExpanded = true;
+        const initPdp = [1, 2, 3].includes(item.pdp_type) ? item.pdp_type : 3;
+        const rawRoam = item.roaming_pdp_type || item.pdp_type || 3;
+        const initRoam = [1, 2, 3].includes(rawRoam) ? rawRoam : 3;
+        const initAuth = [0, 1, 2, 3].includes(item.auth_mode) ? item.auth_mode : 0;
+        apnDraft = {
+          mode: "edit",
+          sim_slot: apnTargetSlot,
+          profile_id: item.profile_id,
+          has_saved_password: Boolean(item.has_password),
+          profile_name: item.profile_name || "",
+          apn: item.apn || "",
+          pdp_type: initPdp,
+          roaming_pdp_type: initRoam,
+          auth_mode: initAuth,
+          username: item.username || "",
+          password: "",
+          clear_password: false,
+        };
+        apnFocusNameNextRender = true;
+      }
+
+      function rerenderApnView() {
+        syncCellularDirtyAttr(panelRootEl);
+        if (hasNonApnUnsavedEdits(panelRootEl) && replaceMountedApnPanel()) return;
+        panelCtx.rerender();
+      }
+
+      const apnSegValue = apnAvailable ? apnState.mode : "";
+      let apnModeSeg = null;
+      apnModeSeg = segmentedControl({
+        value: apnSegValue,
+        options: [
+          { value: "auto", label: t("cellular.apnModeAuto"), disabled: apnWritesDisabled },
+          { value: "manual", label: t("cellular.apnModeManual"), disabled: apnWritesDisabled },
+        ],
+        onChange: (nextMode, segWrap) => {
+          if (apnWritesDisabled || !apnState || !apnState.available) {
+            segWrap.selectValue(apnSegValue, false);
+            return;
+          }
+          if (nextMode === apnState.mode) return;
+          if (nextMode === "manual" && apnState.mode === "auto") {
+            const enabledItem = apnManuList.find((m) => m.profile_id === apnState.enabled_manu_id) ||
+              apnManuList.find((m) => m.enabled);
+            const targetItem = enabledItem && typeof enabledItem.apn === "string" && enabledItem.apn.trim()
+              ? enabledItem
+              : apnManuList.find((m) => m && typeof m.apn === "string" && m.apn.trim());
+            if (!targetItem) {
+              segWrap.selectValue("auto", false);
+              toast(t("cellular.apnNeedManualFirst"), "warn");
+              openCreateApnDraft();
+              rerenderApnView();
+              return;
+            }
+            segWrap.selectValue(apnState.mode, false);
+            openApnConfirmModal({
+              title: t("cellular.apnConfirmTitle"),
+              message: t("cellular.apnConfirmToManual", {
+                name: targetItem.profile_name,
+                apn: targetItem.apn,
+              }),
+              onConfirm: () => executeApnMutation("cellular.apn_set_mode", {
+                expected_sim_slot: apnTargetSlot,
+                mode: "manual",
+                profile_id: targetItem.profile_id,
+              }),
+            });
+            return;
+          }
+          if (nextMode === "auto" && apnState.mode === "manual") {
+            segWrap.selectValue(apnState.mode, false);
+            openApnConfirmModal({
+              title: t("cellular.apnConfirmTitle"),
+              message: t("cellular.apnConfirmToAuto"),
+              onConfirm: () => executeApnMutation("cellular.apn_set_mode", {
+                expected_sim_slot: apnTargetSlot,
+                mode: "auto",
+              }),
+            });
+          }
+        },
+      });
+
+      const apnModePillText = !apnAvailable
+        ? t("common.unknown")
+        : (apnState.mode === "manual" ? t("cellular.apnModeShortManual") : t("cellular.apnModeShortAuto"));
+      const apnModePillClass = !apnAvailable
+        ? "pill"
+        : (apnState.mode === "manual" ? "pill accent" : "pill ok");
+      const apnActiveSummaryText = (apnAvailable && apnState.active && apnState.active.valid)
+        ? `${apnState.active.profile_name || t("common.unknown")} · ${apnState.active.apn || t("cellular.apnEmptyValue")} · ${fmtPdpLabel(apnState.active.pdp_type, t)} · ${fmtAuthLabel(apnState.active.auth_mode, t)}`
+        : t("common.unknown");
+
+      function fmtApnAuthAccount(item) {
+        const parts = [fmtAuthLabel(item.auth_mode, t)];
+        if (item.username) parts.push(item.username);
+        if (item.has_password) parts.push(t("cellular.apnBadgeSavedPwd"));
+        return parts.join(" · ");
+      }
+
+      function fmtApnPdpPair(item) {
+        return `${fmtPdpLabel(item.pdp_type, t)} / ${fmtRoamPdpLabel(item.roaming_pdp_type, t)}`;
+      }
+
+      function autoStatusNode(item) {
+        const inUse = apnAvailable && apnState.mode === "auto" && (
+          (apnState.active.valid && apnState.active.profile_id === item.profile_id) ||
+          (!apnState.active.profile_id && item.enabled)
+        );
+        return inUse
+          ? el("span", { className: "pill ok", text: t("cellular.apnBadgeInUse") })
+          : el("span", { className: "field-hint", text: t("common.unknown") });
+      }
+
+      function manuStatusNode(item) {
+        const inUse = apnAvailable && apnState.mode === "manual" && item.profile_id === apnState.enabled_manu_id;
+        if (inUse) return el("span", { className: "pill accent", text: t("cellular.apnBadgeInUse") });
+        if (apnAvailable && item.profile_id === apnState.enabled_manu_id && item.apn) {
+          return el("span", { className: "pill", text: t("cellular.apnBadgeSelected") });
+        }
+        return el("span", { className: "field-hint", text: t("common.unknown") });
+      }
+
+      function buildManuActionButtons(item) {
+        const isDefault = Boolean(item.is_default || item.profile_id === "manu1");
+        const isBlank = !item.apn;
+        const isActiveManual = Boolean(apnAvailable && apnState.mode === "manual" && item.profile_id === apnState.enabled_manu_id);
+
+        const enableTip = isBlank
+          ? t("cellular.apnEnableBlankTip")
+          : (isActiveManual ? t("cellular.apnEnableActiveTip") : undefined);
+        const editTip = isDefault ? t("cellular.apnEditDefaultTip") : undefined;
+        const deleteTip = isDefault
+          ? t("cellular.apnDeleteDefaultTip")
+          : (isActiveManual ? t("cellular.apnDeleteActiveTip") : undefined);
+
+        return el("div", { className: "btn-row" }, [
+          el("button", {
+            type: "button",
+            className: "btn btn-compact",
+            disabled: apnWritesDisabled || isBlank || isActiveManual,
+            title: enableTip,
+            text: t("cellular.apnEnableBtn"),
+            onClick: () => {
+              if (apnModeSeg) apnModeSeg.selectValue(apnState.mode, false);
+              openApnConfirmModal({
+                title: t("cellular.apnConfirmTitle"),
+                message: t("cellular.apnConfirmToManual", {
+                  name: item.profile_name,
+                  apn: item.apn,
+                }),
+                onConfirm: () => executeApnMutation("cellular.apn_set_mode", {
+                  expected_sim_slot: apnTargetSlot,
+                  mode: "manual",
+                  profile_id: item.profile_id,
+                }),
+              });
+            },
+          }),
+          el("button", {
+            type: "button",
+            className: "btn btn-compact",
+            disabled: apnWritesDisabled || isDefault,
+            title: editTip,
+            text: t("common.edit"),
+            onClick: () => {
+              openEditApnDraft(item);
+              rerenderApnView();
+            },
+          }),
+          el("button", {
+            type: "button",
+            className: "btn btn-compact",
+            disabled: apnWritesDisabled || isDefault || isActiveManual,
+            title: deleteTip,
+            text: t("common.delete"),
+            onClick: () => {
+              openApnConfirmModal({
+                title: t("cellular.apnDeleteConfirmTitle"),
+                message: t("cellular.apnDeleteConfirmDesc", {
+                  name: item.profile_name,
+                  apn: item.apn || t("cellular.apnEmptyValue"),
+                }),
+                confirmLabel: t("common.delete"),
+                danger: true,
+                onConfirm: () => executeApnMutation("cellular.apn_delete", {
+                  expected_sim_slot: apnTargetSlot,
+                  profile_id: item.profile_id,
+                }, { deletedProfileId: item.profile_id }),
+              });
+            },
+          }),
+        ]);
+      }
+
+      const autoSectionNodes = [
+        el("div", { className: "apn-section-head" }, [
+          el("h3", { className: "apn-section-title", text: t("cellular.apnAutoListTitle") }),
+        ]),
+      ];
+      if (!apnAvailable) {
+        autoSectionNodes.push(el("div", { className: "field-hint", text: t("common.unknown") }));
+      } else if (apnAutoList.length === 0) {
+        autoSectionNodes.push(el("div", { className: "field-hint", text: t("cellular.apnAutoEmpty") }));
+      } else {
+        autoSectionNodes.push(
+          el("div", { className: "table-wrap apn-desktop" }, el("table", { className: "data-table" }, [
+            el("thead", {}, el("tr", {}, [
+              el("th", { text: t("cellular.apnColName") }),
+              el("th", { text: t("cellular.apnColApn") }),
+              el("th", { text: t("cellular.apnColPdp") }),
+              el("th", { text: t("cellular.apnColAuth") }),
+              el("th", { text: t("cellular.apnColStatus") }),
+            ])),
+            el("tbody", {}, apnAutoList.map((item) => el("tr", {}, [
+              el("td", { className: "apn-cell-wrap", style: "font-weight:600", text: item.profile_name || t("common.unknown") }),
+              el("td", { className: "mono apn-cell-wrap", text: item.apn || t("cellular.apnEmptyValue") }),
+              el("td", { text: fmtApnPdpPair(item) }),
+              el("td", { className: "apn-cell-wrap", text: fmtApnAuthAccount(item) }),
+              el("td", {}, autoStatusNode(item)),
+            ]))),
+          ])),
+          el("div", { className: "apn-mobile-list" }, apnAutoList.map((item) => el("article", { className: "apn-mobile-card" }, [
+            el("div", { className: "apn-mobile-head" }, [
+              el("strong", { text: item.profile_name || t("common.unknown") }),
+              autoStatusNode(item),
+            ]),
+            el("dl", {}, [
+              el("div", {}, [el("dt", { text: t("cellular.apnColApn") }), el("dd", { className: "mono", text: item.apn || t("cellular.apnEmptyValue") })]),
+              el("div", {}, [el("dt", { text: t("cellular.apnColPdp") }), el("dd", { text: fmtApnPdpPair(item) })]),
+              el("div", {}, [el("dt", { text: t("cellular.apnColAuth") }), el("dd", { text: fmtApnAuthAccount(item) })]),
+            ]),
+          ])))
+        );
+      }
+
+      const manuSectionNodes = [
+        el("div", { className: "apn-section-head" }, [
+          el("h3", { className: "apn-section-title" }, [
+            el("span", { text: t("cellular.apnManualListTitle") }),
+            apnAvailable
+              ? el("span", { className: "pill num-tabular", text: t("cellular.apnManualCount", { count: apnManuList.length, max: apnMaxManual }) })
+              : null,
+          ]),
+          el("button", {
+            type: "button",
+            className: "btn btn-primary btn-compact",
+            disabled: apnWritesDisabled || apnManuList.length >= apnMaxManual,
+            text: t("cellular.apnNewBtn"),
+            onClick: () => {
+              openCreateApnDraft();
+              rerenderApnView();
+            },
+          }),
+        ]),
+      ];
+
+      if (!apnAvailable) {
+        manuSectionNodes.push(el("div", { className: "field-hint", text: t("common.unknown") }));
+      } else {
+        manuSectionNodes.push(
+          el("div", { className: "table-wrap apn-desktop" }, el("table", { className: "data-table" }, [
+            el("thead", {}, el("tr", {}, [
+              el("th", { text: t("cellular.apnColName") }),
+              el("th", { text: t("cellular.apnColApn") }),
+              el("th", { text: t("cellular.apnColPdp") }),
+              el("th", { text: t("cellular.apnColAuth") }),
+              el("th", { text: t("cellular.apnColStatus") }),
+              el("th", { text: t("clients.actions") }),
+            ])),
+            el("tbody", {}, apnManuList.map((item) => el("tr", {}, [
+              el("td", { className: "apn-cell-wrap" }, el("div", { className: "btn-row" }, [
+                el("strong", { text: item.profile_name || t("common.unknown") }),
+                (item.is_default || item.profile_id === "manu1")
+                  ? el("span", { className: "pill", text: t("cellular.apnBadgeDefault") })
+                  : null,
+              ])),
+              el("td", { className: "mono apn-cell-wrap", text: item.apn || t("cellular.apnEmptyValue") }),
+              el("td", { text: fmtApnPdpPair(item) }),
+              el("td", { className: "apn-cell-wrap", text: fmtApnAuthAccount(item) }),
+              el("td", {}, manuStatusNode(item)),
+              el("td", {}, buildManuActionButtons(item)),
+            ]))),
+          ])),
+          el("div", { className: "apn-mobile-list" }, apnManuList.map((item) => el("article", { className: "apn-mobile-card" }, [
+            el("div", { className: "apn-mobile-head" }, [
+              el("strong", { text: item.profile_name || t("common.unknown") }),
+              (item.is_default || item.profile_id === "manu1")
+                ? el("span", { className: "pill", text: t("cellular.apnBadgeDefault") })
+                : null,
+              manuStatusNode(item),
+            ]),
+            el("dl", {}, [
+              el("div", {}, [el("dt", { text: t("cellular.apnColApn") }), el("dd", { className: "mono", text: item.apn || t("cellular.apnEmptyValue") })]),
+              el("div", {}, [el("dt", { text: t("cellular.apnColPdp") }), el("dd", { text: fmtApnPdpPair(item) })]),
+              el("div", {}, [el("dt", { text: t("cellular.apnColAuth") }), el("dd", { text: fmtApnAuthAccount(item) })]),
+            ]),
+            el("div", { className: "apn-mobile-actions" }, buildManuActionButtons(item)),
+          ])))
+        );
+      }
+
+      let apnFormNode = null;
+      if (apnDraft) {
+        const isEditDraft = apnDraft.mode === "edit";
+        const markPageDirty = () => {
+          syncCellularDirtyAttr(panelRootEl);
+          if (typeof panelCtx.markDirty === "function") panelCtx.markDirty();
+        };
+
+        const nameInp = el("input", {
+          type: "text",
+          className: "input",
+          "aria-label": t("cellular.apnFieldName"),
+          placeholder: t("cellular.apnFieldNamePlaceholder"),
+          value: apnDraft.profile_name,
+          disabled: apnFormControlsDisabled,
+          onInput: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.profile_name = ev.target.value;
+            markPageDirty();
+          },
+        });
+        const apnInp = el("input", {
+          type: "text",
+          className: "input mono",
+          "aria-label": t("cellular.apnFieldApn"),
+          placeholder: t("cellular.apnFieldApnPlaceholder"),
+          value: apnDraft.apn,
+          disabled: apnFormControlsDisabled,
+          onInput: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.apn = ev.target.value;
+            markPageDirty();
+          },
+        });
+        const pdpOpts = [1, 2, 3].map((v) => ({ value: String(v), label: t(`cellular.apnPdp.${v}`) }));
+        const pdpSel = el("select", {
+          className: "select",
+          "aria-label": t("cellular.apnFieldPdp"),
+          disabled: apnFormControlsDisabled,
+          onChange: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.pdp_type = Number(ev.target.value);
+            markPageDirty();
+          },
+        }, pdpOpts.map((o) => el("option", {
+          value: o.value,
+          text: o.label,
+          selected: String(apnDraft.pdp_type) === o.value,
+        })));
+        const roamPdpSel = el("select", {
+          className: "select",
+          "aria-label": t("cellular.apnFieldRoamPdp"),
+          disabled: apnFormControlsDisabled,
+          onChange: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.roaming_pdp_type = Number(ev.target.value);
+            markPageDirty();
+          },
+        }, pdpOpts.map((o) => el("option", {
+          value: o.value,
+          text: o.label,
+          selected: String(apnDraft.roaming_pdp_type) === o.value,
+        })));
+        const authOpts = [0, 1, 2, 3].map((v) => ({ value: String(v), label: t(`cellular.apnAuth.${v}`) }));
+        const authSel = el("select", {
+          className: "select",
+          "aria-label": t("cellular.apnFieldAuth"),
+          disabled: apnFormControlsDisabled,
+          onChange: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.auth_mode = Number(ev.target.value);
+            markPageDirty();
+          },
+        }, authOpts.map((o) => el("option", {
+          value: o.value,
+          text: o.label,
+          selected: String(apnDraft.auth_mode) === o.value,
+        })));
+        const userInp = el("input", {
+          type: "text",
+          className: "input mono",
+          "aria-label": t("cellular.apnFieldUser"),
+          autocomplete: "off",
+          value: apnDraft.username,
+          disabled: apnFormControlsDisabled,
+          onInput: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.username = ev.target.value;
+            markPageDirty();
+          },
+        });
+        const passPlaceholder = isEditDraft
+          ? t("cellular.apnPassSavedPlaceholder")
+          : t("cellular.apnPassNewPlaceholder");
+        let clearPassChk = null;
+        const passInp = el("input", {
+          type: "password",
+          className: "input mono",
+          "aria-label": t("cellular.apnFieldPass"),
+          autocomplete: "new-password",
+          placeholder: passPlaceholder,
+          value: apnDraft.password,
+          disabled: apnFormControlsDisabled || Boolean(isEditDraft && apnDraft.clear_password),
+          onInput: (ev) => {
+            if (!apnDraft) return;
+            apnDraft.password = ev.target.value;
+            if (apnDraft.password.length > 0 && apnDraft.clear_password) {
+              apnDraft.clear_password = false;
+              if (clearPassChk) clearPassChk.checked = false;
+            }
+            markPageDirty();
+          },
+        });
+        if (isEditDraft) {
+          clearPassChk = el("input", {
+            type: "checkbox",
+            className: "apn-check-input",
+            "aria-label": t("cellular.apnClearSavedPass"),
+            checked: Boolean(apnDraft.clear_password),
+            disabled: apnFormControlsDisabled,
+            onChange: (ev) => {
+              if (!apnDraft) return;
+              const checked = Boolean(ev.target.checked);
+              apnDraft.clear_password = checked;
+              if (checked) {
+                apnDraft.password = "";
+                passInp.value = "";
+              }
+              passInp.disabled = apnFormControlsDisabled || checked;
+              markPageDirty();
+            },
+          });
+        }
+
+        if (apnFocusNameNextRender) {
+          apnFocusNameNextRender = false;
+          if (typeof queueMicrotask === "function") {
+            queueMicrotask(() => { if (nameInp && typeof nameInp.focus === "function") nameInp.focus(); });
+          } else if (typeof nameInp.focus === "function") {
+            nameInp.focus();
+          }
+        }
+
+        apnFormNode = el("div", { className: "apn-form-box" }, [
+          el("div", { className: "apn-form-head" }, [
+            el("h4", {
+              className: "apn-form-title",
+              text: isEditDraft
+                ? t("cellular.apnFormEditTitle", { name: apnDraft.profile_name || apnDraft.profile_id })
+                : t("cellular.apnFormCreateTitle"),
+            }),
+          ]),
+          el("div", { className: "form-grid" }, [
+            el("label", { className: "field" }, [el("span", { className: "field-label", text: t("cellular.apnFieldName") }), nameInp]),
+            el("label", { className: "field" }, [el("span", { className: "field-label", text: t("cellular.apnFieldApn") }), apnInp]),
+            el("label", { className: "field" }, [el("span", { className: "field-label", text: t("cellular.apnFieldPdp") }), pdpSel]),
+            el("label", { className: "field" }, [el("span", { className: "field-label", text: t("cellular.apnFieldRoamPdp") }), roamPdpSel]),
+            el("label", { className: "field" }, [el("span", { className: "field-label", text: t("cellular.apnFieldAuth") }), authSel]),
+            el("label", { className: "field" }, [el("span", { className: "field-label", text: t("cellular.apnFieldUser") }), userInp]),
+            el("label", { className: "field field-full" }, [
+              el("span", { className: "field-label", text: t("cellular.apnFieldPass") }),
+              passInp,
+              isEditDraft
+                ? el("label", { className: "apn-check-row" }, [
+                    clearPassChk,
+                    el("span", { text: t("cellular.apnClearSavedPass") }),
+                  ])
+                : null,
+            ]),
+          ]),
+          el("div", { className: "btn-row" }, [
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              disabled: apnFormControlsDisabled,
+              text: isEditDraft ? t("cellular.apnSaveEditBtn") : t("cellular.apnSaveCreateBtn"),
+              onClick: async () => {
+                const mySession = apnSessionGen;
+                if (!apnDraft || apnBaseDisabled) return;
+                apnDraft.profile_name = nameInp.value;
+                apnDraft.apn = apnInp.value;
+                apnDraft.pdp_type = Number(pdpSel.value);
+                apnDraft.roaming_pdp_type = Number(roamPdpSel.value);
+                apnDraft.auth_mode = Number(authSel.value);
+                apnDraft.username = userInp.value;
+                apnDraft.password = passInp.value;
+                if (clearPassChk) apnDraft.clear_password = Boolean(clearPassChk.checked);
+
+                const syntaxErr = validateApnFormInput(apnDraft, []);
+                if (syntaxErr) {
+                  toast(t(syntaxErr), "warn");
+                  return;
+                }
+
+                // W13-B-P1-01 & W13-B-P1-05: Force bounded apn_get sync whenever in-flight or synced_rev !== live rev
+                let didSyncBeforeEvaluate = false;
+                if (!isApnSyncedNow(Api, panelCtx)) {
+                  didSyncBeforeEvaluate = true;
+                  const syncOk = (apnFetchInFlight && apnFetchPromise)
+                    ? Boolean(await apnFetchPromise)
+                    : Boolean(await fetchApnState(Api, panelCtx, { skipRerender: true }));
+                  if (mySession !== apnSessionGen || !apnRouteActive || !apnDraft) return;
+                  if (!syncOk || !isApnSyncedNow(Api, panelCtx)) {
+                    toast(I18n.errText("rev_mismatch"), "warn");
+                    updateApnUiAfterFetch(panelCtx);
+                    return;
+                  }
+                }
+
+                if (!canExecuteApnWriteNow() || !apnState || !apnState.available) {
+                  updateApnUiAfterFetch(panelCtx);
+                  return;
+                }
+
+                const freshManuList = apnState.manu_list || [];
+                if (isEditDraft && !freshManuList.some((m) => m.profile_id === apnDraft.profile_id)) {
+                  wipeApnDraft();
+                  toast(I18n.errText("apn_not_found"), "danger");
+                  updateApnUiAfterFetch(panelCtx);
+                  return;
+                }
+
+                const errKey = validateApnFormInput(apnDraft, freshManuList);
+                if (errKey) {
+                  if (didSyncBeforeEvaluate) replaceMountedApnPanel();
+                  toast(t(errKey), "warn");
+                  return;
+                }
+
+                const verifiedSlot = apnState.sim_slot;
+                const payload = {
+                  expected_sim_slot: verifiedSlot,
+                  profile_name: apnDraft.profile_name,
+                  apn: apnDraft.apn,
+                  pdp_type: apnDraft.pdp_type,
+                  roaming_pdp_type: apnDraft.roaming_pdp_type,
+                  auth_mode: apnDraft.auth_mode,
+                  username: apnDraft.username,
+                };
+                if (isEditDraft) {
+                  payload.profile_id = apnDraft.profile_id;
+                  if (apnDraft.clear_password) {
+                    payload.clear_password = true;
+                  } else if (apnDraft.password.length > 0) {
+                    payload.password = apnDraft.password;
+                  } else {
+                    payload.keep_password = true;
+                  }
+                } else {
+                  payload.password = apnDraft.password;
+                }
+
+                const affectsActiveManual = Boolean(
+                  isEditDraft &&
+                  apnState.available &&
+                  apnState.mode === "manual" &&
+                  apnDraft.profile_id === apnState.enabled_manu_id
+                );
+                if (affectsActiveManual) {
+                  if (didSyncBeforeEvaluate) replaceMountedApnPanel();
+                  if (apnModeSeg) apnModeSeg.selectValue(apnState.mode, false);
+                  openApnConfirmModal({
+                    title: t("cellular.apnConfirmTitle"),
+                    message: t("cellular.apnConfirmSaveActive", { name: payload.profile_name }),
+                    onConfirm: () => executeApnMutation("cellular.apn_save", payload, { clearDraftOnOk: true }),
+                  });
+                  return;
+                }
+                await executeApnMutation("cellular.apn_save", payload, { clearDraftOnOk: true });
+              },
+            }),
+            el("button", {
+              type: "button",
+              className: "btn",
+              text: t("common.cancel"),
+              onClick: () => {
+                clearFocusedApnInput();
+                wipeApnDraft();
+                rerenderApnView();
+              },
+            }),
+          ]),
+        ]);
+      }
+
+      const isApnExpanded = Boolean(apnExpanded || apnDraft);
+      const apnToggleBtn = el("button", {
+        type: "button",
+        className: "btn btn-compact apn-toggle-btn",
+        "aria-expanded": isApnExpanded ? "true" : "false",
+        disabled: Boolean(apnDraft),
+        text: t(isApnExpanded ? "common.collapse" : "common.expand"),
+        onClick: () => {
+          if (apnDraft) return;
+          if (hasNonApnUnsavedEdits(panelRootEl)) {
+            otherCellularDirty = true;
+          }
+          apnExpanded = !isApnExpanded;
+          if (!replaceMountedApnPanel()) {
+            panelCtx.rerender();
+          }
+        },
+      });
+
+      if (!isApnExpanded) {
+        let collapsedSummaryText = t("common.unknown");
+        let collapsedSummaryTone = "";
+        if (!panelOffline && isApnSimSwitching) {
+          collapsedSummaryText = t("cellular.apnSwitchingBadge");
+          collapsedSummaryTone = " warn";
+        } else if (apnAvailable) {
+          const activeApnShort = (apnState.active && apnState.active.valid)
+            ? (apnState.active.apn || t("cellular.apnEmptyValue"))
+            : t("common.unknown");
+          collapsedSummaryText = `${t("cellular.apnSimBadge", { slot: apnTargetSlot })} · ${apnModePillText} · ${activeApnShort}`;
+          collapsedSummaryTone = apnState.mode === "manual"
+            ? " accent"
+            : ((apnState.active && apnState.active.valid) ? " ok" : "");
+        }
+        return el("section", { className: "panel surface apn-panel" }, [
+          el("div", { className: "panel-head" }, [
+            el("h2", { className: "panel-title", text: t("cellular.apnTitle") }),
+            el("div", { className: "btn-row apn-head-actions" }, [
+              el("span", {
+                className: `pill${collapsedSummaryTone} apn-collapse-pill`,
+                text: collapsedSummaryText,
+              }),
+              apnToggleBtn,
+            ]),
+          ]),
+        ]);
+      }
+
+      return el("section", { className: "panel surface apn-panel" }, [
+        el("div", { className: "panel-head" }, [
+          el("h2", { className: "panel-title", text: t("cellular.apnTitle") }),
+          el("div", { className: "btn-row apn-head-actions" }, [
+            apnModeSeg,
+            apnToggleBtn,
+          ]),
+        ]),
+        el("div", { className: "field-hint", text: t("cellular.apnReconnectHint") }),
+        el("div", { className: "apn-summary-row" }, [
+          el("div", { className: "apn-summary-pills" }, [
+            el("span", { className: "pill", text: t("cellular.apnSimBadge", { slot: apnTargetSlot }) }),
+            el("span", { className: apnModePillClass, text: apnModePillText }),
+          ]),
+          el("div", { className: "apn-summary-active" }, [
+            el("span", { className: "apn-summary-label", text: `${t("cellular.apnActiveLabel")}:` }),
+            el("span", { className: "apn-summary-val mono", text: apnActiveSummaryText }),
+          ]),
+        ]),
+        isApnSimSwitching
+          ? el("div", { className: "field-hint", text: t("cellular.apnSwitchingHint") })
+          : (!panelOffline && ((apnState && !apnState.available) || apnResyncBlockedKey !== null)
+              ? el("div", { className: "field-hint", text: t("cellular.apnUnavailableHint") })
+              : null),
+        el("div", { className: "apn-section-block" }, autoSectionNodes),
+        el("div", { className: "apn-section-block" }, [...manuSectionNodes, apnFormNode]),
+      ]);
+    };
+
     // 3. Band Lock Chips + Cell Lock
     const selectedMap = {
       nr_sa: parseBandSet(locks.nr_sa_band_lock),
@@ -259,7 +1730,7 @@
           className: `chip-btn${isSel ? " selected" : ""}`,
           text: `${prefix}${b}`,
           onClick: () => {
-            ctx.markDirty();
+            markOtherPanelDirty();
             if (curSet.has(b)) curSet.delete(b);
             else curSet.add(b);
             renderBandChips();
@@ -293,7 +1764,7 @@
           text: t("cellular.selectAll"),
           onClick: () => {
             const list = activeBandTab === "lte" ? CellMeta.LTE_BANDS : CellMeta.NR_BANDS;
-            ctx.markDirty();
+            markOtherPanelDirty();
             selectedMap[activeBandTab] = new Set(list);
             renderBandChips();
           },
@@ -301,7 +1772,7 @@
         el("button", {
           type: "button", className: "btn", text: t("cellular.cnCommon"),
           onClick: () => {
-            ctx.markDirty();
+            markOtherPanelDirty();
             selectedMap[activeBandTab] = new Set(activeBandTab === "lte" ?
               [1, 3, 5, 8, 34, 38, 39, 40, 41] : [1, 3, 5, 8, 28, 41, 78, 79]);
             renderBandChips();
@@ -348,14 +1819,14 @@
     rootEl.appendChild(bandPanel);
 
     // 4. Cell Lock + Dual-SIM Switch
-    const cellRatSel = el("select", { className: "select" }, [
+    const cellRatSel = el("select", { className: "select", onChange: () => markOtherPanelDirty() }, [
       el("option", { value: "NR", text: "5G NR" }),
       el("option", { value: "LTE", text: "4G LTE" }),
     ]);
-    const cellPciInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "282" }) });
-    const cellArfcnInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "627264" }) });
-    const cellBandInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "78" }) });
-    const cellScsInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "30" }) });
+    const cellPciInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "282" }), onInput: () => markOtherPanelDirty() });
+    const cellArfcnInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "627264" }), onInput: () => markOtherPanelDirty() });
+    const cellBandInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "78" }), onInput: () => markOtherPanelDirty() });
+    const cellScsInp = el("input", { type: "text", className: "input mono", inputMode: "numeric", placeholder: t("common.example", { n: "30" }), onInput: () => markOtherPanelDirty() });
 
     const pcc = carriers.find(c => c.role === "PCC" && ["NR", "LTE"].includes(c.rat));
     const cellLockPanel = el("section", { className: "panel surface" }, [
@@ -382,7 +1853,7 @@
             cellArfcnInp.value = pcc.arfcn > 0 ? String(pcc.arfcn) : "";
             cellBandInp.value = String(pcc.band || "").replace(/^[nB]/i, "");
             cellScsInp.value = "";
-            ctx.markDirty();
+            markOtherPanelDirty();
           },
         }),
         el("button", {
@@ -432,6 +1903,8 @@
         onChange: async (val) => {
           const slot = Number(val);
           if (slot === sim.current_slot) return;
+          dismissApnModal();
+          wipeApnDraft();
           simSwitchVerifying = true;
           ctx.rerender();
           const res = await Api.rpcMutate("cellular.switch_sim", { slot });
@@ -459,6 +1932,8 @@
               if (terminalState || Date.now() >= deadline) {
                 await Api.fetchSnapshot(true);
                 simSwitchVerifying = false;
+                apnNeedsRefresh = true;
+                apnResyncBlockedKey = null;
                 if (terminalState === "confirmed") {
                   toast(t("common.saved"), "ok");
                 } else if (terminalState === "failed") {
@@ -474,6 +1949,8 @@
             simPollTimer = setTimeout(pollSim, 1800);
           } else {
             simSwitchVerifying = false;
+            apnNeedsRefresh = true;
+            apnResyncBlockedKey = null;
             toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
             ctx.rerender();
           }
@@ -627,7 +2104,22 @@
           ])),
     ]);
     rootEl.appendChild(plmnPanel);
+
+    // 7. Cellular APN Management Panel (very bottom of #cellular, default collapsed; ZERO nested .panel)
+    const apnPanel = buildApnPanelForMounted(rootEl, ctx);
+    mountedApnPanelEl = apnPanel;
+    rootEl.appendChild(apnPanel);
   }
 
-  return { render };
+  return {
+    render,
+    utf8ByteLength,
+    hasForbiddenApnSeq,
+    validateApnFormInput,
+    normalizeApnState,
+    resetApnState: resetApnModuleState,
+    _getApnExpandedForTest: () => Boolean(apnExpanded),
+    _getApnDraftForTest: () => (apnDraft ? { ...apnDraft } : null),
+    _getApnStateForTest: () => (apnState ? JSON.parse(JSON.stringify(apnState)) : null),
+  };
 });

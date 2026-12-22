@@ -595,9 +595,15 @@
       const offset = active.offsetLeft;
       const width = active.offsetWidth;
       if (width > 0) {
+        const instant = opts.smooth !== true;
+        if (instant) thumb.classList?.add("no-transition");
         thumb.style.width = `${width}px`;
         thumb.style.transform = `translateX(${offset - 3}px)`;
         thumb.style.opacity = "1";
+        if (instant) {
+          void thumb.offsetWidth;
+          thumb.classList?.remove("no-transition");
+        }
       }
     }
   }

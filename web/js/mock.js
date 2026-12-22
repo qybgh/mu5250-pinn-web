@@ -2,7 +2,7 @@
 /*
  * OpenWrt-PINN Web Console — Full Interactive ?mock=1 Simulator
  *
- * Implements all /api/v1/* endpoints and all 54 pinn-agent web-role RPCs offline:
+ * Implements all /api/v1/* endpoints and all 62 pinn-agent web-role RPCs offline:
  * - Demo password: "pinn-demo", wrong -> 401, 5x consecutive -> 429 (60s lockout)
  * - Query params:
  *   ?mock=1
@@ -38,6 +38,8 @@
     "maintenance.export_diag",
     "network.set_config", "network.probe_now",
     "device.set_cpu_freq",
+    "device.set_thermal_policy",
+    "cellular.apn_get", "cellular.apn_set_mode", "cellular.apn_save", "cellular.apn_delete",
   ];
 
   function randHex64(seed) {
@@ -270,7 +272,6 @@
           fq_codel_leaves: 17,
           mq_total_leaves: 17,
           power_save_off: false,
-          su_bf_configured: true,
         },
         guest: {
           enabled_2g: false,
@@ -464,6 +465,56 @@
           effective_reason: "idle_dynamic",
           degraded: false,
         },
+        thermal: {
+          available: true,
+          profile: "stock",
+          is_relaxed: false,
+          degraded: false,
+          suspended: false,
+          cpu_trip_c: 75,
+          cpu_hyst_c: 7,
+          cpu_default_trip_c: 75,
+          cpu_trip_min_c: 60,
+          cpu_trip_max_c: 85,
+          cpu_guard_active: false,
+          battery_trip_c: 44,
+          battery_hyst_c: 3,
+          battery_default_trip_c: 44,
+          battery_trip_min_c: 38,
+          battery_trip_max_c: 48,
+          rf_offset_c: 0,
+          rf_offset_min_c: -10,
+          rf_offset_max_c: 10,
+          rf_writable: true,
+          rf_zone_count: 3,
+          pa_temp_known: true,
+          pa_temp_c: 24,
+          chassis_temp_known: true,
+          chassis_temp_c: 26,
+          charger_temp_known: true,
+          charger_temp_c: 25,
+          pa_trip_base_c: [60, 65, 69, 80],
+          pa_trip_live_c: [60, 65, 69, 80],
+          chassis_trip_base_c: [60, 63, 67, 80],
+          chassis_trip_live_c: [60, 63, 67, 80],
+          rf_throttle_known: true,
+          rf_throttled: false,
+          rf_throttle_cur: 0,
+          rf_throttle_max: 255,
+          charge_limit_known: true,
+          charge_limit: 0,
+          charge_limit_cur: 0,
+          charge_limit_max: 10,
+          charge_state: "stock",
+          wifi_throttle_known: true,
+          wifi_throttled: false,
+          wifi_throttle_cur: 0,
+          wifi_throttle_max: 5,
+          hw_critical_known: true,
+          hw_critical_locked: true,
+          hw_critical_c: 115,
+          any_throttled: false,
+        },
       },
       maintenance: {
         bootctl_ok: true,
@@ -517,6 +568,7 @@
         dl_mbps: 180,
         live_ul_mbps: 150,
         live_dl_mbps: 180,
+        reflectors: "",
         rtt_ms: 120,
         auto_trigger_reason: "idle",
         stock_override_active: false,
@@ -667,7 +719,6 @@
     }
 
     const deltaConfig = {
-      wifi_su_beamformer: true,
       wifi_fq_codel: true,
       wifi_power_save_off: false,
       wifi_country_override: "",
@@ -680,6 +731,7 @@
       net_opt_ul_mbps: 150,
       net_opt_dl_mbps: 180,
       net_opt_autorate: true,
+      net_opt_reflectors: "",
       net_opt_rtt_ms: 120,
       net_opt_rps_multicore: true,
       net_opt_cpu_boost: true,
@@ -687,10 +739,158 @@
       cpu_ac_only: true,
       cpu_min_khz: 0,
       cpu_max_khz: 0,
+      thermal_profile: "stock",
+      thermal_cpu_trip_c: 75,
+      thermal_battery_trip_c: 44,
+      thermal_rf_offset_c: 0,
+      thermal_charge_limit: 0,
+    };
+
+    const THERMAL_PRESETS = {
+      cool: { cpu_trip_c: 68, battery_trip_c: 40, rf_offset_c: -5, charge_limit: 4 },
+      stock: { cpu_trip_c: 75, battery_trip_c: 44, rf_offset_c: 0, charge_limit: 0 },
+      performance: { cpu_trip_c: 80, battery_trip_c: 46, rf_offset_c: 5, charge_limit: 0 },
     };
 
     let probeSeq = 0;
     let forceCpuApplyFail = scenario === "cpu_apply_failed";
+    let forceThermalApplyFail = scenario === "thermal_apply_failed";
+    let thermalActualBypassOverride = null;
+    let thermalChargeDegraded = scenario === "thermal_charge_degraded";
+    let thermalHwLiveChargeLimit = 0;
+
+    function computeTripChainLive(baseArrC, offsetC) {
+      if (!Array.isArray(baseArrC) || baseArrC.length === 0) return [];
+      const n = baseArrC.length;
+      const baseMc = baseArrC.map((c) => Math.round(Number(c) * 1000));
+      const target = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const hi = i === 0 ? 72000 : 85000;
+        const raw = baseMc[i] + offsetC * 1000;
+        target[i] = Math.max(45000, Math.min(hi, raw));
+      }
+      for (let i = n - 2; i >= 0; i--) {
+        const minStep = Math.max(1000, Math.min(baseMc[i + 1] - baseMc[i], 2000));
+        if (target[i] > target[i + 1] - minStep) {
+          target[i] = Math.max(45000, target[i + 1] - minStep);
+        }
+      }
+      return target.map((mc) => Math.round(mc / 1000));
+    }
+
+    function recomputeThermalAnyThrottled(th) {
+      if (!th || !th.available) {
+        if (th) th.any_throttled = false;
+        return;
+      }
+      th.any_throttled = Boolean(
+        th.cpu_guard_active ||
+        (th.rf_throttle_known && th.rf_throttled) ||
+        (th.charge_limit_known && th.charge_state === "limited" && th.charge_limit_cur > 0) ||
+        (th.wifi_throttle_known && th.wifi_throttled)
+      );
+    }
+
+    function syncThermalRuntime() {
+      const th = snap.device && snap.device.thermal;
+      if (!th || typeof th !== "object") return;
+
+      const cpuTrip = Math.max(60, Math.min(85, Number.isInteger(deltaConfig.thermal_cpu_trip_c) ? deltaConfig.thermal_cpu_trip_c : 75));
+      const batTrip = Math.max(38, Math.min(48, Number.isInteger(deltaConfig.thermal_battery_trip_c) ? deltaConfig.thermal_battery_trip_c : 44));
+      const rfOffset = Math.max(-10, Math.min(10, Number.isInteger(deltaConfig.thermal_rf_offset_c) ? deltaConfig.thermal_rf_offset_c : 0));
+      const effChargeMax = Math.max(0, Math.min(10, Number.isInteger(th.charge_limit_max) ? th.charge_limit_max : 10));
+      const desiredCharge = Math.max(0, Math.min(10, Number.isInteger(deltaConfig.thermal_charge_limit) ? deltaConfig.thermal_charge_limit : 0));
+      const profile = ["cool", "stock", "performance", "custom"].includes(deltaConfig.thermal_profile)
+        ? deltaConfig.thermal_profile
+        : "stock";
+
+      th.profile = profile;
+      th.cpu_trip_c = cpuTrip;
+      th.battery_trip_c = batTrip;
+      th.rf_offset_c = th.rf_writable ? rfOffset : 0;
+      th.charge_limit = desiredCharge;
+      th.charge_limit_max = effChargeMax;
+      th.is_relaxed = Boolean(
+        th.available && (
+          profile === "performance" ||
+          cpuTrip > (th.cpu_default_trip_c || 75) ||
+          batTrip > (th.battery_default_trip_c || 44) ||
+          th.rf_offset_c > 0
+        )
+      );
+
+      if (!th.available) {
+        th.cpu_guard_active = false;
+        th.charge_state = "unavailable";
+        th.charge_limit_cur = 0;
+        th.any_throttled = false;
+        return;
+      }
+
+      const actualBypass = typeof thermalActualBypassOverride === "boolean"
+        ? thermalActualBypassOverride
+        : Boolean(snap.device.direct_power_supply && snap.device.charger_connect);
+
+      if (th.suspended) {
+        th.pa_trip_live_c = Array.isArray(th.pa_trip_base_c) ? th.pa_trip_base_c.slice() : [];
+        th.chassis_trip_live_c = Array.isArray(th.chassis_trip_base_c) ? th.chassis_trip_base_c.slice() : [];
+        if (!th.charge_limit_known) {
+          th.charge_state = "unavailable";
+          th.charge_limit_cur = 0;
+        } else if (thermalChargeDegraded || thermalHwLiveChargeLimit > effChargeMax || thermalHwLiveChargeLimit < 0) {
+          th.charge_state = "degraded";
+          th.degraded = true;
+        } else if (actualBypass) {
+          th.charge_state = "direct_bypass";
+          th.charge_limit_cur = 0;
+        } else {
+          th.charge_state = "stock";
+          th.charge_limit_cur = Math.max(0, Math.min(thermalHwLiveChargeLimit, effChargeMax));
+        }
+      } else {
+        if (th.rf_writable) {
+          th.pa_trip_live_c = computeTripChainLive(th.pa_trip_base_c, th.rf_offset_c);
+          th.chassis_trip_live_c = computeTripChainLive(th.chassis_trip_base_c, th.rf_offset_c);
+        } else {
+          th.pa_trip_live_c = Array.isArray(th.pa_trip_base_c) ? th.pa_trip_base_c.slice() : [];
+          th.chassis_trip_live_c = Array.isArray(th.chassis_trip_base_c) ? th.chassis_trip_base_c.slice() : [];
+        }
+
+        if (!th.charge_limit_known) {
+          th.charge_state = "unavailable";
+          th.charge_limit_cur = 0;
+        } else if (thermalChargeDegraded || thermalHwLiveChargeLimit > effChargeMax || thermalHwLiveChargeLimit < 0) {
+          th.charge_state = "degraded";
+          th.degraded = true;
+        } else if (actualBypass) {
+          th.charge_state = "direct_bypass";
+          th.charge_limit_cur = 0;
+        } else if (desiredCharge > 0) {
+          const applied = Math.min(desiredCharge, effChargeMax);
+          th.charge_state = "limited";
+          th.charge_limit_cur = Math.max(applied, Math.min(thermalHwLiveChargeLimit, effChargeMax));
+        } else {
+          th.charge_state = "stock";
+          th.charge_limit_cur = Math.max(0, Math.min(thermalHwLiveChargeLimit, effChargeMax));
+        }
+      }
+
+      snap.device.rf_throttle_known = Boolean(th.rf_throttle_known);
+      snap.device.rf_throttled = Boolean(th.rf_throttle_known && th.rf_throttled);
+
+      if (!th.hw_critical_known) {
+        th.hw_critical_locked = false;
+        th.hw_critical_c = 0;
+      }
+
+      const cf = snap.device.cpu_freq;
+      if (cf && typeof cf === "object") {
+        cf.thermal_cpu_trip_c = cpuTrip;
+        cf.thermal_battery_trip_c = batTrip;
+        th.cpu_guard_active = Boolean(cf.thermal_guard_active);
+      }
+      recomputeThermalAnyThrottled(th);
+    }
 
     function computePowersaveCapKhz(availList) {
       if (!Array.isArray(availList) || availList.length === 0) return 0;
@@ -721,15 +921,27 @@
         : cf.thermal_battery_c;
       cf.thermal_cpu_c = cpuTemp;
       cf.thermal_battery_c = batTemp;
-      const cpuTrip = Number.isInteger(cf.thermal_cpu_trip_c) ? cf.thermal_cpu_trip_c : 75;
-      const batTrip = Number.isInteger(cf.thermal_battery_trip_c) ? cf.thermal_battery_trip_c : 44;
+      const cpuTrip = Number.isInteger(deltaConfig.thermal_cpu_trip_c)
+        ? deltaConfig.thermal_cpu_trip_c
+        : (Number.isInteger(cf.thermal_cpu_trip_c) ? cf.thermal_cpu_trip_c : 75);
+      const batTrip = Number.isInteger(deltaConfig.thermal_battery_trip_c)
+        ? deltaConfig.thermal_battery_trip_c
+        : (Number.isInteger(cf.thermal_battery_trip_c) ? cf.thermal_battery_trip_c : 44);
       cf.thermal_cpu_trip_c = cpuTrip;
       cf.thermal_battery_trip_c = batTrip;
+      const cpuHyst = (snap.device.thermal && Number.isInteger(snap.device.thermal.cpu_hyst_c))
+        ? snap.device.thermal.cpu_hyst_c : 7;
+      const batHyst = (snap.device.thermal && Number.isInteger(snap.device.thermal.battery_hyst_c))
+        ? snap.device.thermal.battery_hyst_c : 3;
 
       if (cpuTemp >= cpuTrip || batTemp >= batTrip) {
         cf.thermal_guard_active = true;
-      } else if (cf.thermal_guard_active && cpuTemp <= 68 && batTemp <= 41) {
+      } else if (cf.thermal_guard_active && cpuTemp <= (cpuTrip - cpuHyst) && batTemp <= (batTrip - batHyst)) {
         cf.thermal_guard_active = false;
+      }
+      if (snap.device.thermal && typeof snap.device.thermal === "object") {
+        snap.device.thermal.cpu_guard_active = Boolean(snap.device.thermal.available && cf.thermal_guard_active);
+        recomputeThermalAnyThrottled(snap.device.thermal);
       }
 
       const availList = Array.isArray(cf.available_khz)
@@ -837,6 +1049,11 @@
       net.dl_mbps = deltaConfig.net_opt_dl_mbps;
       net.autorate = Boolean(deltaConfig.net_opt_autorate);
       net.rtt_ms = deltaConfig.net_opt_rtt_ms;
+      if (net.reflectors !== deltaConfig.net_opt_reflectors) {
+        net.reflectors = deltaConfig.net_opt_reflectors;
+        net.probe = { status: "idle", active_reflectors: [], last_probe_ts: 0, loss_pct: 0,
+          ipv4_ready: false, ipv6_ready: false, base_rtt_ms: 0, last_rtt_ms: 0, delta_rtt_ms: 0, jitter_ms: 0 };
+      }
       net.rps_multicore = Boolean(deltaConfig.net_opt_rps_multicore);
       net.live_ul_mbps = net.ul_mbps;
       net.live_dl_mbps = net.dl_mbps;
@@ -860,7 +1077,7 @@
         net.auto_trigger_reason = "manual";
         net.stock_override_active = true;
       } else if (net.mode === "auto") {
-        const congested = net.probe.status === "ready" && net.probe.delta_rtt_ms >= 25;
+        const congested = scenario === "net_congested";
         if (congested) {
           net.effective_state = "auto_active_sw";
           net.data_path = net.dl_shaping ? "sw_cake_bidir" : "sw_cake_ul";
@@ -1007,7 +1224,258 @@
     };
 
     const ops = {};
-    const opCache = {};
+    const opCache = new Map();
+    const apnOpRing = new Map();
+    const APN_WRITE_CMDS = new Set([
+      "cellular.apn_set_mode",
+      "cellular.apn_save",
+      "cellular.apn_delete",
+    ]);
+    const APN_OP_RING_MAX = 32;
+
+    function lookupCachedOp(id, cmdName) {
+      const entry = apnOpRing.get(id) || opCache.get(id);
+      if (!entry) return null;
+      if (entry.cmd !== cmdName) {
+        return jsonRes(400, {
+          ok: false,
+          rev: snap.rev,
+          state: "failed",
+          error: "op_id_reused_mismatch",
+          data: {},
+        });
+      }
+      return clone(entry.res);
+    }
+
+    function recordCachedOp(id, cmdName, resObj) {
+      if (APN_WRITE_CMDS.has(cmdName)) {
+        if (!apnOpRing.has(id) && apnOpRing.size >= APN_OP_RING_MAX) {
+          const oldestId = apnOpRing.keys().next().value;
+          apnOpRing.delete(oldestId);
+          delete ops[oldestId];
+        }
+        apnOpRing.set(id, { cmd: cmdName, res: resObj });
+      } else {
+        opCache.set(id, { cmd: cmdName, res: resObj });
+      }
+    }
+
+    const apnUtf8Encoder = new TextEncoder();
+    const apnEnv = {
+      available: scenario !== "apn_unavailable",
+      forceApplyFail: scenario === "apn_apply_failed",
+      forceUncertain: scenario === "apn_state_uncertain",
+    };
+
+    const apnSlots = {
+      1: {
+        mode: "auto",
+        enabled_manu_id: "manu1",
+        next_seq: 2,
+        auto_list: [
+          {
+            profile_id: "auto9000011",
+            profile_name: "China Mobile",
+            apn: "cmiot",
+            pdp_type: 3,
+            roaming_pdp_type: 0,
+            auth_mode: 0,
+            username: "",
+            _password: "",
+            enabled: true,
+          },
+          {
+            profile_id: "auto9000012",
+            profile_name: "China Mobile Net",
+            apn: "cmnet",
+            pdp_type: 3,
+            roaming_pdp_type: 0,
+            auth_mode: 0,
+            username: "",
+            _password: "",
+            enabled: false,
+          },
+        ],
+        manu_list: [
+          {
+            profile_id: "manu1",
+            profile_name: "Default",
+            apn: "",
+            pdp_type: 3,
+            roaming_pdp_type: 3,
+            auth_mode: 0,
+            username: "",
+            _password: "",
+            enabled: true,
+            is_default: true,
+          },
+        ],
+      },
+      2: {
+        mode: "auto",
+        enabled_manu_id: "manu1",
+        next_seq: 2,
+        auto_list: [],
+        manu_list: [
+          {
+            profile_id: "manu1",
+            profile_name: "Default",
+            apn: "",
+            pdp_type: 3,
+            roaming_pdp_type: 3,
+            auth_mode: 0,
+            username: "",
+            _password: "",
+            enabled: true,
+            is_default: true,
+          },
+        ],
+      },
+    };
+
+    function isStrictApnInt(v) {
+      return typeof v === "number" && Number.isInteger(v) && !Object.is(v, -0);
+    }
+
+    function apnUtf8Len(str) {
+      return apnUtf8Encoder.encode(String(str ?? "")).length;
+    }
+
+    function hasForbiddenApnChars(str) {
+      const s = String(str ?? "");
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        if (c < 0x20 || c === 0x7f) return true;
+      }
+      return (
+        s.includes("'") ||
+        s.includes('"') ||
+        s.includes("\\") ||
+        s.includes(";") ||
+        s.includes("--") ||
+        s.includes("/*") ||
+        s.includes("*/") ||
+        s.includes("($)")
+      );
+    }
+
+    function isValidApnToken(apn) {
+      if (typeof apn !== "string") return false;
+      const len = apnUtf8Len(apn);
+      if (len < 1 || len > 63) return false;
+      if (!/^[A-Za-z0-9._-]+$/.test(apn)) return false;
+      if (apn.startsWith(".") || apn.endsWith(".") || apn.includes("..")) return false;
+      return true;
+    }
+
+    function emptyApnActive() {
+      return {
+        valid: false,
+        profile_id: "",
+        profile_name: "",
+        apn: "",
+        pdp_type: 0,
+        roaming_pdp_type: 0,
+        auth_mode: 0,
+        username: "",
+        has_password: false,
+      };
+    }
+
+    function sanitizeApnAutoItem(item) {
+      return {
+        profile_id: item.profile_id,
+        profile_name: item.profile_name,
+        apn: item.apn,
+        pdp_type: item.pdp_type,
+        roaming_pdp_type: item.roaming_pdp_type,
+        auth_mode: item.auth_mode,
+        username: item.username,
+        has_password: Boolean(item._password),
+        enabled: Boolean(item.enabled),
+      };
+    }
+
+    function sanitizeApnManuItem(item, slotSt) {
+      return {
+        profile_id: item.profile_id,
+        profile_name: item.profile_name,
+        apn: item.apn,
+        pdp_type: item.pdp_type,
+        roaming_pdp_type: item.roaming_pdp_type,
+        auth_mode: item.auth_mode,
+        username: item.username,
+        has_password: Boolean(item._password),
+        enabled: item.profile_id === slotSt.enabled_manu_id,
+        is_default: Boolean(item.is_default),
+      };
+    }
+
+    function buildApnGetPayload() {
+      const sim = snap.cellular.sim || {};
+      const curSlot = sim.current_slot === 2 ? 2 : (sim.current_slot === 1 ? 1 : 0);
+      const simSwitching = sim.switch_status === "switching";
+      const slotSt = apnSlots[curSlot] || apnSlots[1];
+      if (!apnEnv.available || (curSlot !== 1 && curSlot !== 2)) {
+        return {
+          available: false,
+          sim_slot: curSlot || 1,
+          sim_switching: simSwitching,
+          mode: slotSt.mode,
+          enabled_manu_id: slotSt.enabled_manu_id,
+          max_manual_profiles: 16,
+          active: emptyApnActive(),
+          auto_list: [],
+          manu_list: [],
+        };
+      }
+      let active = emptyApnActive();
+      if (sim.sim_state !== "absent") {
+        if (slotSt.mode === "manual") {
+          const hit = slotSt.manu_list.find((m) => m.profile_id === slotSt.enabled_manu_id);
+          if (hit && hit.apn) {
+            active = {
+              valid: true,
+              profile_id: hit.profile_id,
+              profile_name: hit.profile_name,
+              apn: hit.apn,
+              pdp_type: hit.pdp_type,
+              roaming_pdp_type: hit.roaming_pdp_type,
+              auth_mode: hit.auth_mode,
+              username: hit.username,
+              has_password: Boolean(hit._password),
+            };
+          }
+        } else {
+          const hit = slotSt.auto_list.find((a) => a.enabled) || slotSt.auto_list[0];
+          if (hit && hit.apn) {
+            active = {
+              valid: true,
+              profile_id: hit.profile_id,
+              profile_name: hit.profile_name,
+              apn: hit.apn,
+              pdp_type: hit.pdp_type,
+              roaming_pdp_type: hit.roaming_pdp_type,
+              auth_mode: hit.auth_mode,
+              username: hit.username,
+              has_password: Boolean(hit._password),
+            };
+          }
+        }
+      }
+      return {
+        available: true,
+        sim_slot: curSlot,
+        sim_switching: simSwitching,
+        mode: slotSt.mode,
+        enabled_manu_id: slotSt.enabled_manu_id,
+        max_manual_profiles: 16,
+        active,
+        auto_list: slotSt.auto_list.map(sanitizeApnAutoItem),
+        manu_list: slotSt.manu_list.map((m) => sanitizeApnManuItem(m, slotSt)),
+      };
+    }
 
     // Apply initial scenario overrides
     if (["5ga_cmcc", "cmcc160", "5g_plus", "us_att", "us_tmo", "us_vzw", "sa_three", "sa_two", "lte_plus", "endc_dual"].includes(scenario)) {
@@ -1049,8 +1517,14 @@
     } else if (scenario === "cpu_unavailable") {
       snap.device.cpu_freq.available = false;
       snap.device.cpu_freq.available_khz = [];
+      syncThermalRuntime();
+      syncCpuFreqRuntime();
+    } else if (scenario === "thermal_unavailable") {
+      snap.device.thermal.available = false;
+      syncThermalRuntime();
       syncCpuFreqRuntime();
     } else {
+      syncThermalRuntime();
       syncCpuFreqRuntime();
     }
 
@@ -1211,6 +1685,18 @@
           },
         });
       }
+      if (cmd === "cellular.apn_get") {
+        if (Array.isArray(params) || ("params" in req && params !== req.params) || Object.keys(params).length > 0) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        return jsonRes(200, {
+          ok: true,
+          rev: snap.rev,
+          state: "confirmed",
+          error: "",
+          data: buildApnGetPayload(),
+        });
+      }
       if (cmd === "cellular.plmn_status") {
         if (plmnState.scan_status === "scanning") {
           plmnState.scan_status = "done";
@@ -1282,13 +1768,15 @@
         probeSeq += 1;
         const v4Ready = Boolean(snap.overview.ipv4_connected);
         const v6Ready = Boolean(snap.overview.ipv6_connected);
-        const reflectors = [];
-        if (v4Ready) {
-          reflectors.push(snap.cellular.pdu.ipv4_dns1 || "223.5.5.5", "1.1.1.1");
+        const pdu = snap.cellular.pdu;
+        const ready = ip => ip && (ip.includes(":") ? v6Ready : v4Ready);
+        const targets = new Set([...snap.network.reflectors.split(","), pdu.ipv4_dns1, pdu.ipv4_dns2,
+          pdu.ipv6_dns1, pdu.ipv6_dns2].filter(ready));
+        if (targets.size < 2) {
+          ["1.1.1.1", "2606:4700:4700::1111", "223.5.5.5", "2400:3200::1", "9.9.9.9", "119.29.29.29"]
+            .filter(ready).forEach(ip => { if (targets.size < 2) targets.add(ip); });
         }
-        if (v6Ready) {
-          reflectors.push(snap.cellular.pdu.ipv6_dns1 || "2400:3200::1", "2606:4700:4700::1111");
-        }
+        const reflectors = [...targets].slice(0, 4);
         const baseRtt = 26;
         const deltaRtt = snap.network.shaping_active ? 3 : (4 + (probeSeq % 3));
         snap.network.probe = {
@@ -1300,8 +1788,8 @@
           loss_pct: 0,
           last_probe_ts: nowSec,
           active_reflectors: reflectors,
-          ipv4_ready: v4Ready,
-          ipv6_ready: v6Ready,
+          ipv4_ready: reflectors.some(ip => !ip.includes(":")),
+          ipv6_ready: reflectors.some(ip => ip.includes(":")),
         };
         return jsonRes(200, { ok: true, rev: snap.rev, state: "confirmed", error: "", data: { network: snap.network } });
       }
@@ -1385,7 +1873,8 @@
 
       // Mutating RPCs: require id + expected_rev
       if (!opId) return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "missing_op_id", data: {} });
-      if (opCache[opId]) return clone(opCache[opId]);
+      const cachedReplay = lookupCachedOp(opId, cmd);
+      if (cachedReplay) return cachedReplay;
 
       if (forceConflictNext || typeof req.expected_rev !== "number" || req.expected_rev !== snap.rev) {
         if (forceConflictNext) {
@@ -1490,9 +1979,18 @@
         snap.wifi.country_paused_conflict = false;
         deltaConfig.wifi_country_override = cc;
       } else if (cmd === "wifi.apply_enhancements") {
-        snap.wifi.band_5g.su_bf_configured = Boolean(deltaConfig.wifi_su_beamformer);
         syncWifiRuntime();
       } else if (cmd === "config.set_delta") {
+        const forbiddenThermalDeltaKeys = [
+          "thermal_profile",
+          "thermal_cpu_trip_c",
+          "thermal_battery_trip_c",
+          "thermal_rf_offset_c",
+          "thermal_charge_limit",
+        ];
+        if (forbiddenThermalDeltaKeys.some((k) => k in params)) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
         if ("wifi_fq_codel" in params && typeof params.wifi_fq_codel !== "boolean")
           return jsonRes(400, { ok: false, error: "invalid_wifi_fq_codel" });
         if ("wifi_power_save_off" in params && typeof params.wifi_power_save_off !== "boolean")
@@ -1500,8 +1998,8 @@
         for (const k of Object.keys(deltaConfig)) if (k in params) deltaConfig[k] = params[k];
         if (typeof params.sms_archive_enabled === "boolean") snap.messages.archive_enabled = params.sms_archive_enabled;
         if (typeof params.sms_warn_pct === "number") snap.messages.warn_threshold_pct = params.sms_warn_pct;
-        if (typeof params.wifi_su_beamformer === "boolean") snap.wifi.band_5g.su_bf_configured = params.wifi_su_beamformer;
         syncWifiRuntime();
+        syncThermalRuntime();
         syncNetworkRuntime();
         if (params.clear_country_conflict) snap.wifi.country_paused_conflict = false;
         customData = { delta: deltaConfig };
@@ -1550,6 +2048,268 @@
         snap.cellular.sim.current_slot = Number(params.slot) === 2 ? 2 : 1;
         snap.cellular.sim.switch_status = "switching";
         nextState = "verifying";
+      } else if (cmd === "cellular.apn_set_mode" || cmd === "cellular.apn_save" || cmd === "cellular.apn_delete") {
+        if (Array.isArray(params) || ("params" in req && params !== req.params)) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        const failApnOp = (error, advanceRev) => {
+          if (advanceRev) bumpRev();
+          const failRec = { op_id: opId, cmd, state: "failed", rev: snap.rev, error };
+          ops[opId] = failRec;
+          const failOut = jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error, data: {} });
+          recordCachedOp(opId, cmd, failOut);
+          return clone(failOut);
+        };
+
+        if (cmd === "cellular.apn_set_mode") {
+          const allowed = new Set(["expected_sim_slot", "mode", "profile_id"]);
+          const keys = Object.keys(params);
+          if (
+            keys.some((k) => !allowed.has(k)) ||
+            !isStrictApnInt(params.expected_sim_slot) ||
+            typeof params.mode !== "string" ||
+            ("profile_id" in params && typeof params.profile_id !== "string")
+          ) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+          }
+          if (snap.cellular.sim.switch_status === "switching") {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "sim_switch_in_progress", data: {} });
+          }
+          if (params.expected_sim_slot !== 1 && params.expected_sim_slot !== 2) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const curSlot = snap.cellular.sim.current_slot;
+          if ((curSlot !== 1 && curSlot !== 2) || curSlot !== params.expected_sim_slot) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_slot_mismatch", data: {} });
+          }
+          if (params.mode !== "auto" && params.mode !== "manual") {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const slotSt = apnSlots[curSlot];
+          if (params.mode === "auto") {
+            if ("profile_id" in params) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            if (!apnEnv.available || apnEnv.forceApplyFail) return failApnOp("apn_apply_failed", false);
+            if (apnEnv.forceUncertain) {
+              slotSt.mode = "auto";
+              return failApnOp("apn_state_uncertain", true);
+            }
+            slotSt.mode = "auto";
+            customData = { mode: "auto", target_profile_id: "", reconnect_expected: true };
+          } else {
+            let targetPid = slotSt.enabled_manu_id;
+            if ("profile_id" in params) {
+              if (!/^manu[0-9]{1,16}$/.test(params.profile_id)) {
+                return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+              }
+              targetPid = params.profile_id;
+            } else if (!/^manu[0-9]{1,16}$/.test(targetPid)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_not_found", data: {} });
+            }
+            const target = slotSt.manu_list.find((m) => m.profile_id === targetPid);
+            if (!target) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_not_found", data: {} });
+            }
+            if (!target.apn || target.apn === "") {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            if (!apnEnv.available || apnEnv.forceApplyFail) return failApnOp("apn_apply_failed", false);
+            if (apnEnv.forceUncertain) {
+              slotSt.enabled_manu_id = target.profile_id;
+              slotSt.manu_list.forEach((m) => { m.enabled = m.profile_id === target.profile_id; });
+              return failApnOp("apn_state_uncertain", true);
+            }
+            slotSt.enabled_manu_id = target.profile_id;
+            slotSt.manu_list.forEach((m) => { m.enabled = m.profile_id === target.profile_id; });
+            slotSt.mode = "manual";
+            if (snap.cellular.qos && snap.cellular.qos.valid) snap.cellular.qos.dnn = target.apn;
+            customData = { mode: "manual", target_profile_id: target.profile_id, reconnect_expected: true };
+          }
+        } else if (cmd === "cellular.apn_save") {
+          const allowed = new Set([
+            "expected_sim_slot", "profile_id", "profile_name", "apn",
+            "pdp_type", "roaming_pdp_type", "auth_mode",
+            "username", "password", "keep_password", "clear_password",
+          ]);
+          const keys = Object.keys(params);
+          if (
+            keys.some((k) => !allowed.has(k)) ||
+            !isStrictApnInt(params.expected_sim_slot) ||
+            typeof params.profile_name !== "string" ||
+            typeof params.apn !== "string" ||
+            !isStrictApnInt(params.pdp_type) ||
+            !isStrictApnInt(params.auth_mode) ||
+            ("profile_id" in params && typeof params.profile_id !== "string") ||
+            ("roaming_pdp_type" in params && !isStrictApnInt(params.roaming_pdp_type)) ||
+            ("username" in params && typeof params.username !== "string") ||
+            ("password" in params && typeof params.password !== "string") ||
+            ("keep_password" in params && typeof params.keep_password !== "boolean") ||
+            ("clear_password" in params && typeof params.clear_password !== "boolean")
+          ) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+          }
+          if (snap.cellular.sim.switch_status === "switching") {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "sim_switch_in_progress", data: {} });
+          }
+          if (params.expected_sim_slot !== 1 && params.expected_sim_slot !== 2) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const curSlot = snap.cellular.sim.current_slot;
+          if ((curSlot !== 1 && curSlot !== 2) || curSlot !== params.expected_sim_slot) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_slot_mismatch", data: {} });
+          }
+
+          const profName = params.profile_name;
+          const profNameBytes = apnUtf8Len(profName);
+          if (!profName.trim() || profNameBytes < 1 || profNameBytes > 32 || hasForbiddenApnChars(profName)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          if (!isValidApnToken(params.apn)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          if (![1, 2, 3].includes(params.pdp_type)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const roamPdp = "roaming_pdp_type" in params ? params.roaming_pdp_type : params.pdp_type;
+          if (![1, 2, 3].includes(roamPdp)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          if (![0, 1, 2, 3].includes(params.auth_mode)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const username = "username" in params ? params.username : "";
+          if (apnUtf8Len(username) > 64 || hasForbiddenApnChars(username)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const rawPw = "password" in params ? params.password : "";
+          if (apnUtf8Len(rawPw) > 64 || hasForbiddenApnChars(rawPw)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+
+          const keepPw = params.keep_password === true;
+          const clearPw = params.clear_password === true;
+          const hasPwInput = rawPw.length > 0;
+          const slotSt = apnSlots[curSlot];
+
+          if (!("profile_id" in params)) {
+            if (keepPw || (clearPw && hasPwInput)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            if (slotSt.manu_list.length >= 16) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_limit_reached", data: {} });
+            }
+            if (slotSt.manu_list.some((m) => m.profile_name === profName)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            if (!apnEnv.available || apnEnv.forceApplyFail) return failApnOp("apn_apply_failed", false);
+            const newId = `manu${slotSt.next_seq++}`;
+            const created = {
+              profile_id: newId,
+              profile_name: profName,
+              apn: params.apn,
+              pdp_type: params.pdp_type,
+              roaming_pdp_type: roamPdp,
+              auth_mode: params.auth_mode,
+              username,
+              _password: clearPw ? "" : rawPw,
+              enabled: false,
+              is_default: false,
+            };
+            slotSt.manu_list.push(created);
+            if (apnEnv.forceUncertain) return failApnOp("apn_state_uncertain", true);
+            customData = { saved_profile_id: newId, reconnect_expected: false };
+          } else {
+            const pid = params.profile_id;
+            if (!/^manu[0-9]{1,16}$/.test(pid)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            const item = slotSt.manu_list.find((m) => m.profile_id === pid);
+            if (!item) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_not_found", data: {} });
+            }
+            if (item.is_default || item.profile_id === "manu1") {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_default_protected", data: {} });
+            }
+            if ((keepPw && clearPw) || (keepPw && hasPwInput) || (clearPw && hasPwInput)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            if (slotSt.manu_list.some((m) => m.profile_id !== pid && m.profile_name === profName)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+            }
+            let nextPw = "";
+            if (clearPw) {
+              nextPw = "";
+            } else if (hasPwInput) {
+              nextPw = rawPw;
+            } else {
+              const oldPw = String(item._password ?? "");
+              if (item._corrupt_password || apnUtf8Len(oldPw) > 64 || hasForbiddenApnChars(oldPw)) {
+                return failApnOp("apn_apply_failed", false);
+              }
+              nextPw = oldPw;
+            }
+            if (!apnEnv.available || apnEnv.forceApplyFail) return failApnOp("apn_apply_failed", false);
+            item.profile_name = profName;
+            item.apn = params.apn;
+            item.pdp_type = params.pdp_type;
+            item.roaming_pdp_type = roamPdp;
+            item.auth_mode = params.auth_mode;
+            item.username = username;
+            item._password = nextPw;
+            const reconnectExpected = Boolean(slotSt.mode === "manual" && pid === slotSt.enabled_manu_id);
+            if (reconnectExpected && snap.cellular.qos && snap.cellular.qos.valid) {
+              snap.cellular.qos.dnn = params.apn;
+            }
+            if (apnEnv.forceUncertain) return failApnOp("apn_state_uncertain", true);
+            customData = { saved_profile_id: pid, reconnect_expected: reconnectExpected };
+          }
+        } else {
+          // cellular.apn_delete
+          const allowed = new Set(["expected_sim_slot", "profile_id"]);
+          const keys = Object.keys(params);
+          if (
+            keys.some((k) => !allowed.has(k)) ||
+            !isStrictApnInt(params.expected_sim_slot) ||
+            typeof params.profile_id !== "string"
+          ) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+          }
+          if (snap.cellular.sim.switch_status === "switching") {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "sim_switch_in_progress", data: {} });
+          }
+          if (params.expected_sim_slot !== 1 && params.expected_sim_slot !== 2) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const curSlot = snap.cellular.sim.current_slot;
+          if ((curSlot !== 1 && curSlot !== 2) || curSlot !== params.expected_sim_slot) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_slot_mismatch", data: {} });
+          }
+          const pid = params.profile_id;
+          if (!/^manu[0-9]{1,16}$/.test(pid)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_apn_params", data: {} });
+          }
+          const slotSt = apnSlots[curSlot];
+          const idx = slotSt.manu_list.findIndex((m) => m.profile_id === pid);
+          if (idx < 0) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_not_found", data: {} });
+          }
+          const item = slotSt.manu_list[idx];
+          if (item.is_default || pid === "manu1") {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_default_protected", data: {} });
+          }
+          if (slotSt.mode === "manual" && pid === slotSt.enabled_manu_id) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "apn_delete_active_forbidden", data: {} });
+          }
+          if (!apnEnv.available || apnEnv.forceApplyFail) return failApnOp("apn_apply_failed", false);
+          slotSt.manu_list.splice(idx, 1);
+          if (slotSt.enabled_manu_id === pid) {
+            slotSt.enabled_manu_id = "manu1";
+            slotSt.manu_list.forEach((m) => { m.enabled = m.profile_id === "manu1"; });
+          }
+          if (apnEnv.forceUncertain) return failApnOp("apn_state_uncertain", true);
+          customData = { deleted_profile_id: pid };
+        }
       } else if (cmd === "clients.set_hostname") {
         const hit = snap.clients.list.find((c) => c.mac.toLowerCase() === String(params.mac || "").toLowerCase());
         if (hit) hit.hostname = String(params.hostname || hit.hostname);
@@ -1640,7 +2400,130 @@
       } else if (cmd === "device.set_direct_power") {
         snap.device.direct_power_supply = Boolean(params.enable);
         snap.overview.direct_power_supply = Boolean(params.enable);
+        syncThermalRuntime();
         syncCpuFreqRuntime();
+      } else if (cmd === "device.set_thermal_policy") {
+        const allowedKeys = new Set([
+          "profile", "cpu_trip_c", "battery_trip_c", "rf_offset_c", "charge_limit", "risk_confirm",
+        ]);
+        const numericKeys = ["cpu_trip_c", "battery_trip_c", "rf_offset_c", "charge_limit"];
+        if (Array.isArray(params) || ("params" in req && params !== req.params)) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        const keys = Object.keys(params);
+        if (keys.length === 0 || keys.some((k) => !allowedKeys.has(k))) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        if ("profile" in params && typeof params.profile !== "string") {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        if ("risk_confirm" in params && typeof params.risk_confirm !== "boolean") {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        for (const nk of numericKeys) {
+          if (nk in params) {
+            const nv = params[nk];
+            if (typeof nv !== "number" || !Number.isInteger(nv) || Object.is(nv, -0)) {
+              return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+            }
+          }
+        }
+        const hasNumericKey = numericKeys.some((nk) => nk in params);
+        if (!("profile" in params) && !hasNumericKey) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        let targetProfile = "custom";
+        if ("profile" in params) {
+          if (!["cool", "stock", "performance", "custom"].includes(params.profile)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_thermal_profile", data: {} });
+          }
+          targetProfile = params.profile;
+        }
+        if ("profile" in params && targetProfile !== "custom" && hasNumericKey) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_thermal_params", data: {} });
+        }
+
+        let candCpu;
+        let candBat;
+        let candRf;
+        let candChg;
+        if (targetProfile !== "custom") {
+          const preset = THERMAL_PRESETS[targetProfile];
+          candCpu = preset.cpu_trip_c;
+          candBat = preset.battery_trip_c;
+          candRf = preset.rf_offset_c;
+          candChg = preset.charge_limit;
+        } else {
+          candCpu = "cpu_trip_c" in params ? params.cpu_trip_c : deltaConfig.thermal_cpu_trip_c;
+          candBat = "battery_trip_c" in params ? params.battery_trip_c : deltaConfig.thermal_battery_trip_c;
+          candRf = "rf_offset_c" in params ? params.rf_offset_c : deltaConfig.thermal_rf_offset_c;
+          candChg = "charge_limit" in params ? params.charge_limit : deltaConfig.thermal_charge_limit;
+        }
+
+        const th = snap.device.thermal || {};
+        const effHwMax = Math.max(0, Math.min(10, Number.isInteger(th.charge_limit_max) ? th.charge_limit_max : 10));
+        if (
+          candCpu < 60 || candCpu > 85 ||
+          candBat < 38 || candBat > 48 ||
+          candRf < -10 || candRf > 10 ||
+          candChg < 0 || candChg > 10 ||
+          (th.charge_limit_known && candChg > effHwMax)
+        ) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_thermal_params", data: {} });
+        }
+
+        const failThermalApply = () => {
+          const failRec = { op_id: opId, cmd, state: "failed", rev: snap.rev, error: "thermal_apply_failed" };
+          ops[opId] = failRec;
+          const failOut = jsonRes(400, {
+            ok: false,
+            rev: snap.rev,
+            state: "failed",
+            error: "thermal_apply_failed",
+            data: { thermal: snap.device.thermal, cpu_freq: snap.device.cpu_freq },
+          });
+          recordCachedOp(opId, cmd, failOut);
+          return clone(failOut);
+        };
+
+        if ((!th.charge_limit_known && candChg > 0) || (!th.rf_writable && candRf !== 0)) {
+          return failThermalApply();
+        }
+
+        const isRelaxed = (
+          targetProfile === "performance" ||
+          candCpu > 75 ||
+          candBat > 44 ||
+          candRf > 0
+        );
+        if (isRelaxed && params.risk_confirm !== true) {
+          return jsonRes(400, {
+            ok: false,
+            rev: snap.rev,
+            state: "failed",
+            error: "thermal_risk_confirm_required",
+            data: {},
+          });
+        }
+
+        if (
+          !th.available ||
+          th.suspended ||
+          forceThermalApplyFail ||
+          (candChg > 0 && (thermalChargeDegraded || th.charge_state === "degraded"))
+        ) {
+          return failThermalApply();
+        }
+
+        deltaConfig.thermal_profile = targetProfile;
+        deltaConfig.thermal_cpu_trip_c = candCpu;
+        deltaConfig.thermal_battery_trip_c = candBat;
+        deltaConfig.thermal_rf_offset_c = candRf;
+        deltaConfig.thermal_charge_limit = candChg;
+        syncThermalRuntime();
+        syncCpuFreqRuntime();
+        syncThermalRuntime();
+        customData = { thermal: snap.device.thermal, cpu_freq: snap.device.cpu_freq };
       } else if (cmd === "device.set_cpu_freq") {
         const allowedKeys = new Set(["mode", "ac_only", "min_khz", "max_khz"]);
         if (Array.isArray(params) || ("params" in req && params !== req.params)) {
@@ -1690,7 +2573,7 @@
             error: "cpu_freq_apply_failed",
             data: { cpu_freq: cf },
           });
-          opCache[opId] = failOut;
+          recordCachedOp(opId, cmd, failOut);
           return clone(failOut);
         }
         if ("mode" in params) deltaConfig.cpu_mode = params.mode;
@@ -1738,6 +2621,7 @@
         deltaConfig.net_opt_ul_mbps = 150;
         deltaConfig.net_opt_dl_mbps = 180;
         deltaConfig.net_opt_autorate = true;
+        deltaConfig.net_opt_reflectors = "";
         deltaConfig.net_opt_rtt_ms = 120;
         deltaConfig.net_opt_rps_multicore = true;
         deltaConfig.net_opt_cpu_boost = true;
@@ -1745,7 +2629,13 @@
         deltaConfig.cpu_ac_only = true;
         deltaConfig.cpu_min_khz = 0;
         deltaConfig.cpu_max_khz = 0;
+        deltaConfig.thermal_profile = "stock";
+        deltaConfig.thermal_cpu_trip_c = 75;
+        deltaConfig.thermal_battery_trip_c = 44;
+        deltaConfig.thermal_rf_offset_c = 0;
+        deltaConfig.thermal_charge_limit = 0;
         syncWifiRuntime();
+        syncThermalRuntime();
         syncNetworkRuntime();
         snap.wifi.country_override = "";
         snap.wifi.country_paused_conflict = false;
@@ -1753,7 +2643,7 @@
         snap.messages.warn_threshold_pct = 70;
         customData = { reset_delta: true };
       } else if (cmd === "network.set_config") {
-        const allowedKeys = new Set(["mode", "dl_shaping", "ul_mbps", "dl_mbps", "autorate", "rtt_ms", "rps_multicore", "cpu_boost_on_sw"]);
+        const allowedKeys = new Set(["mode", "dl_shaping", "ul_mbps", "dl_mbps", "autorate", "rtt_ms", "rps_multicore", "cpu_boost_on_sw", "reflectors"]);
         if (Array.isArray(params) || ("params" in req && params !== req.params)) {
           return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
         }
@@ -1778,6 +2668,32 @@
         if ("rtt_ms" in params && (typeof params.rtt_ms !== "number" || !Number.isInteger(params.rtt_ms) || params.rtt_ms < 60 || params.rtt_ms > 300)) {
           return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_rtt", data: {} });
         }
+        if ("reflectors" in params) {
+          const raw = params.reflectors;
+          const ips = typeof raw === "string" ? raw.split(/[ ,]+/).filter(Boolean) : [];
+          const normalized = new Set();
+          for (const ip of ips) {
+            if (/^[23][\da-f]{3}:[\da-f:]+$/i.test(ip)) {
+              try {
+                const addr = new URL("file://[" + ip + "]").hostname.slice(1, -1);
+                if (!/^(2001:(?:0|[\da-f]{1,2}|1[\da-f]{2}|db8):|2001::|2002:|3fff:(?:[\da-f]{0,3}):)/.test(addr)) normalized.add(addr);
+              } catch { /* invalid IPv6 */ }
+            } else if (/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3}$/.test(ip)) {
+              const [a, b, c, last] = ip.split(".").map(Number);
+              if (Math.max(b, c, last) > 255 || !a || a >= 224 || a === 10 || a === 127 ||
+                  (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) ||
+                  (a === 172 && b >= 16 && b <= 31) || (a === 192 && (b === 168 ||
+                  (!b && (c === 0 || c === 2)) || (b === 88 && c === 99))) ||
+                  (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) ||
+                  (a === 203 && !b && c === 113)) continue;
+              normalized.add(ip);
+            }
+          }
+          if (raw !== "" && (!ips.length || ips.length > 4 || normalized.size !== ips.length || raw.length > 255)) {
+            return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_reflectors", data: {} });
+          }
+          deltaConfig.net_opt_reflectors = [...normalized].join(",");
+        }
         if ("mode" in params) deltaConfig.net_opt_mode = params.mode;
         if ("dl_shaping" in params) deltaConfig.net_opt_dl_shaping = params.dl_shaping;
         if ("ul_mbps" in params) deltaConfig.net_opt_ul_mbps = params.ul_mbps;
@@ -1790,6 +2706,16 @@
         customData = { network: snap.network };
       } else if (cmd === "maintenance.switch_to_protected") {
         if (!params.confirm) return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "confirm_required", data: {} });
+        if (snap.device.thermal && snap.device.thermal.available) {
+          snap.device.thermal.pa_trip_live_c = snap.device.thermal.pa_trip_base_c.slice();
+          snap.device.thermal.chassis_trip_live_c = snap.device.thermal.chassis_trip_base_c.slice();
+          if (snap.device.thermal.charge_state === "limited") {
+            snap.device.thermal.charge_limit_cur = 0;
+            snap.device.thermal.charge_state = "stock";
+          }
+          snap.device.thermal.suspended = true;
+          recomputeThermalAnyThrottled(snap.device.thermal);
+        }
         customData = { slot_switched: true, rebooted: Boolean(params.reboot) };
       } else if (cmd === "device.reboot" || cmd === "device.poweroff") {
         if (!params.confirm) return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "confirm_required", data: {} });
@@ -1800,7 +2726,7 @@
       const rec = { op_id: opId, cmd, state: nextState, rev: snap.rev, error: "" };
       ops[opId] = rec;
       const out = jsonRes(200, { ok: true, rev: snap.rev, state: nextState, error: "", data: customData || snap });
-      opCache[opId] = out;
+      recordCachedOp(opId, cmd, out);
       return clone(out);
     }
 
@@ -1984,7 +2910,65 @@
         }
         if (envChanged) {
           syncCpuFreqRuntime();
+          syncThermalRuntime();
         }
+      },
+      setThermalEnvironment(env = {}) {
+        const th = snap.device.thermal;
+        if (!th || typeof th !== "object") return;
+        if (typeof env.available === "boolean") th.available = env.available;
+        if (typeof env.suspended === "boolean") th.suspended = env.suspended;
+        if (typeof env.degraded === "boolean") th.degraded = env.degraded;
+        if (typeof env.rfWritable === "boolean") th.rf_writable = env.rfWritable;
+        if (typeof env.paTempKnown === "boolean") th.pa_temp_known = env.paTempKnown;
+        if (typeof env.paTempC === "number") th.pa_temp_c = env.paTempC;
+        if (typeof env.chassisTempKnown === "boolean") th.chassis_temp_known = env.chassisTempKnown;
+        if (typeof env.chassisTempC === "number") th.chassis_temp_c = env.chassisTempC;
+        if (typeof env.chargerTempKnown === "boolean") th.charger_temp_known = env.chargerTempKnown;
+        if (typeof env.chargerTempC === "number") th.charger_temp_c = env.chargerTempC;
+        if (typeof env.rfThrottleKnown === "boolean") th.rf_throttle_known = env.rfThrottleKnown;
+        if (typeof env.rfThrottled === "boolean") th.rf_throttled = env.rfThrottled;
+        if (typeof env.rfThrottleCur === "number") th.rf_throttle_cur = env.rfThrottleCur;
+        if (typeof env.rfThrottleMax === "number") th.rf_throttle_max = env.rfThrottleMax;
+        if (typeof env.chargeLimitKnown === "boolean") th.charge_limit_known = env.chargeLimitKnown;
+        if (typeof env.chargeLimitMax === "number") th.charge_limit_max = Math.min(10, Math.max(0, env.chargeLimitMax));
+        if (typeof env.chargeDegraded === "boolean") thermalChargeDegraded = env.chargeDegraded;
+        if (typeof env.hwLiveChargeLimit === "number") thermalHwLiveChargeLimit = env.hwLiveChargeLimit;
+        if (env.actualDirectBypass === null || typeof env.actualDirectBypass === "boolean") {
+          thermalActualBypassOverride = env.actualDirectBypass;
+        }
+        if (typeof env.wifiThrottleKnown === "boolean") th.wifi_throttle_known = env.wifiThrottleKnown;
+        if (typeof env.wifiThrottled === "boolean") th.wifi_throttled = env.wifiThrottled;
+        if (typeof env.wifiThrottleCur === "number") th.wifi_throttle_cur = env.wifiThrottleCur;
+        if (typeof env.wifiThrottleMax === "number") th.wifi_throttle_max = env.wifiThrottleMax;
+        if (typeof env.hwCriticalKnown === "boolean") th.hw_critical_known = env.hwCriticalKnown;
+        if (typeof env.hwCriticalLocked === "boolean") th.hw_critical_locked = env.hwCriticalLocked;
+        if (typeof env.hwCriticalC === "number") th.hw_critical_c = env.hwCriticalC;
+        if (typeof env.forceApplyFail === "boolean") forceThermalApplyFail = env.forceApplyFail;
+        syncThermalRuntime();
+        syncCpuFreqRuntime();
+        syncThermalRuntime();
+      },
+      setApnEnvironment(env = {}) {
+        if (typeof env.available === "boolean") apnEnv.available = env.available;
+        if (typeof env.forceApplyFail === "boolean") apnEnv.forceApplyFail = env.forceApplyFail;
+        if (typeof env.forceUncertain === "boolean") apnEnv.forceUncertain = env.forceUncertain;
+        if (env.slot === 1 || env.slot === 2) {
+          const st = apnSlots[env.slot];
+          if (typeof env.corruptProfileId === "string") {
+            const hit = st.manu_list.find((m) => m.profile_id === env.corruptProfileId);
+            if (hit) hit._password = "bad($)delim";
+          }
+          if (typeof env.roamingZeroProfileId === "string") {
+            const hit = st.manu_list.find((m) => m.profile_id === env.roamingZeroProfileId);
+            if (hit) hit.roaming_pdp_type = 0;
+          }
+        }
+      },
+      _getApnRawPassword(slot, profileId) {
+        const st = apnSlots[slot];
+        const hit = st && st.manu_list.find((m) => m.profile_id === profileId);
+        return hit ? hit._password : undefined;
       },
       getSnapshot() {
         return clone(snap);

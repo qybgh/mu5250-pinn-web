@@ -486,8 +486,16 @@
 }
 
 @media (max-width: 1279px) {
+  html,
+  body {
+    overflow-x: clip;
+  }
   .device-chassis {
     margin-top: 32px;
+  }
+  .device-pwr-key {
+    right: -18px;
+    width: 22px;
   }
   .device-pwr-hint {
     right: 0;
