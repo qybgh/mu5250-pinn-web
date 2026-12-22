@@ -98,19 +98,44 @@ function verifyRepoScreenSourceStripped() {
   return errors;
 }
 
+const bundlePatterns = {
+  appCss: /^assets\/pinn-app\.([0-9a-f]{8})\.min\.css$/,
+  appJs: /^assets\/pinn-app\.([0-9a-f]{8})\.min\.js$/,
+  screenCss: /^screen\/screen\.([0-9a-f]{8})\.min\.css$/,
+  screenJs: /^screen\/screen\.([0-9a-f]{8})\.min\.js$/,
+};
+
+function distBundles(pattern) {
+  return walkFiles(path.join(ROOT, "dist"))
+    .filter(({ rel }) => pattern.test(rel))
+    .map(({ rel }) => `dist/${rel}`);
+}
+
 function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
   const errors = [];
+  const actualRels = walkFiles(buildDir).map((f) => f.rel);
+  const bundles = {};
+  for (const [key, pattern] of Object.entries(bundlePatterns)) {
+    const matches = actualRels.filter((rel) => pattern.test(rel));
+    if (matches.length !== 1) {
+      errors.push(`[${label}] expected one hashed ${key} bundle, found ${matches.length}`);
+      continue;
+    }
+    const [rel] = matches;
+    bundles[key] = rel;
+    const hash = sha256Hex(fs.readFileSync(path.join(buildDir, rel))).slice(0, 8);
+    if (rel.match(pattern)[1] !== hash) {
+      errors.push(`[${label}] ${rel} content hash mismatch, expected ${hash}`);
+    }
+  }
   const requiredFiles = [
     ".nojekyll",
     "index.html",
     "trademark.html",
     "favicon.svg",
     "_headers",
-    "assets/pinn-app.min.css",
-    "assets/pinn-app.min.js",
     "screen/index.html",
-    "screen/screen.min.css",
-    "screen/screen.min.js",
+    ...Object.values(bundles),
     "web-manifest.json",
   ];
 
@@ -121,6 +146,10 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
   }
 
   const forbiddenBuildPaths = [
+    "assets/pinn-app.min.css",
+    "assets/pinn-app.min.js",
+    "screen/screen.min.css",
+    "screen/screen.min.js",
     "js",
     "css",
     "screen/styles.css",
@@ -135,7 +164,6 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
     }
   }
 
-  const actualRels = walkFiles(buildDir).map((f) => f.rel);
   const requiredSet = new Set(requiredFiles);
   for (const rel of actualRels) {
     if (!requiredSet.has(rel)) {
@@ -144,26 +172,38 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
   }
   if (errors.length > 0) return errors;
 
-  const sha8 = (rel) =>
-    crypto.createHash("sha256").update(fs.readFileSync(path.join(buildDir, rel))).digest("hex").slice(0, 8);
-  const countMatches = (haystack, needle) => haystack.split(needle).length - 1;
+  const headers = fs.readFileSync(path.join(buildDir, "_headers"), "utf8").trim().split(/\r?\n\r?\n/);
+  function checkCache(routes, policy) {
+    for (const route of routes) {
+      const rules = headers.filter((block) => block.split(/\r?\n/)[0] === route);
+      if (rules.length !== 1 || rules[0].split(/\r?\n/)[1]?.trim() !== `Cache-Control: public, ${policy}`) {
+        errors.push(`[${label}] missing or invalid cache policy for ${route}`);
+      }
+    }
+  }
+  checkCache(["/", "/index.html", "/screen/", "/screen/index.html"], "max-age=60, s-maxage=600");
+  checkCache(["/assets/*", `/${bundles.screenCss}`, `/${bundles.screenJs}`], "max-age=31536000, immutable");
+  checkCache(["/trademark", "/trademark.html"], "max-age=300, s-maxage=3600");
+  checkCache(["/favicon.svg"], "max-age=86400, s-maxage=604800");
+  if (headers.some((block) => /^\/screen\/screen\.min\.(css|js)$/m.test(block))) {
+    errors.push(`[${label}] obsolete fixed screen path in _headers`);
+  }
 
-  // Verify bundled asset references in index.html (exact full-attr hash + single occurrence)
-  const indexHtml = fs.readFileSync(path.join(buildDir, "index.html"), "utf8");
-  const expectedAppCss = `${basePrefix}assets/pinn-app.min.css?v=${sha8("assets/pinn-app.min.css")}`;
-  const expectedAppJs = `${basePrefix}assets/pinn-app.min.js?v=${sha8("assets/pinn-app.min.js")}`;
-  if (
-    countMatches(indexHtml, `href="${expectedAppCss}"`) !== 1 ||
-    countMatches(indexHtml, "pinn-app.min.css") !== 1
-  ) {
-    errors.push(`[${label}] index.html expected exactly 1 exact-hash ref to ${expectedAppCss}`);
+  function checkEntry(file, css, js) {
+    const html = fs.readFileSync(path.join(buildDir, file), "utf8");
+    if (html.includes("?v=")) errors.push(`[${label}] stale ?v= in ${file}`);
+    const links = html.match(/<link\b[^>]*\srel="stylesheet"[^>]*>/gi) || [];
+    const scripts = html.match(/<script\b[^>]*\ssrc\s*=[^>]*>/gi) || [];
+    if (links.length !== 1 || !links[0].includes(` href="${css}"`)) {
+      errors.push(`[${label}] ${file} expected exactly one stylesheet ${css}`);
+    }
+    if (scripts.length !== 1 || !scripts[0].includes(` src="${js}"`)) {
+      errors.push(`[${label}] ${file} expected exactly one script ${js}`);
+    }
+    return html;
   }
-  if (
-    countMatches(indexHtml, `src="${expectedAppJs}"`) !== 1 ||
-    countMatches(indexHtml, "pinn-app.min.js") !== 1
-  ) {
-    errors.push(`[${label}] index.html expected exactly 1 exact-hash ref to ${expectedAppJs}`);
-  }
+
+  const indexHtml = checkEntry("index.html", basePrefix + bundles.appCss, basePrefix + bundles.appJs);
   if (!indexHtml.includes(`data-pinn-base="${basePrefix}"`)) {
     errors.push(`[${label}] index.html missing data-pinn-base="${basePrefix}"`);
   }
@@ -171,10 +211,8 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
     errors.push(`[${label}] index.html still contains unbundled ./css/* or ./js/* references`);
   }
 
-  const screenAssetPrefix = basePrefix === "./" ? "./" : `${basePrefix}screen/`;
-  const screenHtml = fs.readFileSync(path.join(buildDir, "screen/index.html"), "utf8");
-  const expectedScreenCss = `${screenAssetPrefix}screen.min.css?v=${sha8("screen/screen.min.css")}`;
-  const expectedScreenJs = `${screenAssetPrefix}screen.min.js?v=${sha8("screen/screen.min.js")}`;
+  const screenUrl = (rel) => basePrefix + (basePrefix === "./" ? path.basename(rel) : rel);
+  const screenHtml = checkEntry("screen/index.html", screenUrl(bundles.screenCss), screenUrl(bundles.screenJs));
   if (!screenHtml.includes("viewport-fit=cover")) {
     errors.push(`[${label}] screen/index.html missing viewport-fit=cover`);
   }
@@ -184,19 +222,6 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
   if (!/<link\b[^>]*rel="icon"/i.test(screenHtml)) {
     errors.push(`[${label}] screen/index.html missing favicon link`);
   }
-  if (
-    countMatches(screenHtml, `href="${expectedScreenCss}"`) !== 1 ||
-    countMatches(screenHtml, "screen.min.css") !== 1
-  ) {
-    errors.push(`[${label}] screen/index.html expected exactly 1 exact-hash ref to ${expectedScreenCss}`);
-  }
-  if (
-    countMatches(screenHtml, `src="${expectedScreenJs}"`) !== 1 ||
-    countMatches(screenHtml, "screen.min.js") !== 1
-  ) {
-    errors.push(`[${label}] screen/index.html expected exactly 1 exact-hash ref to ${expectedScreenJs}`);
-  }
-
   // Verify 0 broken links across all HTML files in buildDir
   const htmlFiles = walkFiles(buildDir).filter((f) => f.rel.endsWith(".html"));
   const attrRe = /\b(href|src|data-pinn-base)\s*=\s*"([^"]*)"/gi;
@@ -391,8 +416,8 @@ function scanZeroPrivatePathsAndPii() {
   // Explicit synthetic redacted demo constants allowed ONLY in mock/simulator & minified bundles
   const syntheticSimFiles = new Set([
     "web/js/mock.js",
-    "dist/assets/pinn-app.min.js",
-    "dist/screen/screen.min.js",
+    ...distBundles(bundlePatterns.appJs),
+    ...distBundles(bundlePatterns.screenJs),
     "prebuilt/screen/screen.min.js",
     "scripts/verify-demo.mjs",
   ]);
@@ -596,7 +621,7 @@ function scanZeroBackendArchLeaks({ skipDocs = false } = {}) {
     "prebuilt/screen/screen.min.js",
     "dist/index.html",
     "dist/screen/index.html",
-    "dist/screen/screen.min.js",
+    ...distBundles(bundlePatterns.screenJs),
   ];
   const targetRels = skipDocs
     ? codeAndHtmlRelFiles
@@ -636,8 +661,8 @@ async function verifyJsSyntaxAndMockScenarios() {
 
   // 1. Explicit minified bundle presence & V8 syntax check
   const requiredBundles = [
-    "dist/assets/pinn-app.min.js",
-    "dist/screen/screen.min.js",
+    ...distBundles(bundlePatterns.appJs),
+    ...distBundles(bundlePatterns.screenJs),
     "prebuilt/screen/screen.min.js",
   ];
   for (const rel of requiredBundles) {

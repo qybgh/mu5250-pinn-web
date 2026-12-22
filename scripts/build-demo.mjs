@@ -12,7 +12,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bundleCss, bundleJs } from "./minify-bundle.mjs";
+import { bundleCss, bundleJs, contentHash8, hashedAssetName } from "./minify-bundle.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -283,7 +283,6 @@ export async function buildDemoDist(
 
   const faviconBuf = await fsp.readFile(path.join(rootDir, "web/favicon.svg"));
   await fsp.writeFile(path.join(outDir, "favicon.svg"), faviconBuf);
-  const faviconHash = sha256Hex(faviconBuf).slice(0, 8);
 
   const webCssPaths = WEB_CSS_ORDER.map((rel) => path.join(rootDir, rel));
   const webJsPaths = WEB_JS_ORDER.map((rel) => path.join(rootDir, rel));
@@ -298,11 +297,10 @@ export async function buildDemoDist(
 
   const appCssBuf = Buffer.from(appMinCss, "utf8");
   const appJsBuf = Buffer.from(appMinJs, "utf8");
-  await fsp.writeFile(path.join(assetsDir, "pinn-app.min.css"), appCssBuf);
-  await fsp.writeFile(path.join(assetsDir, "pinn-app.min.js"), appJsBuf);
-
-  const cssHash = sha256Hex(appCssBuf).slice(0, 8);
-  const jsHash = sha256Hex(appJsBuf).slice(0, 8);
+  const appCssName = hashedAssetName("pinn-app", contentHash8(appCssBuf), ".min.css");
+  await fsp.writeFile(path.join(assetsDir, appCssName), appCssBuf);
+  const appJsName = hashedAssetName("pinn-app", contentHash8(appJsBuf), ".min.js");
+  await fsp.writeFile(path.join(assetsDir, appJsName), appJsBuf);
 
   // 3. Rewrite <outDir>/index.html to reference single bundled CSS & JS assets
   let indexHtml = await fsp.readFile(path.join(rootDir, "web/index.html"), "utf8");
@@ -313,7 +311,7 @@ export async function buildDemoDist(
   }
   indexHtml = indexHtml.replace(
     faviconRe,
-    `<link rel="icon" type="image/svg+xml" href="${basePrefix}favicon.svg?v=${faviconHash}" />`
+    `<link rel="icon" type="image/svg+xml" href="${basePrefix}favicon.svg" />`
   );
 
   const cssLinksBlockRe = /(?:\s*<link\s+rel="stylesheet"\s+href="\.\/css\/[^"]+"\s*\/?>)+/;
@@ -322,7 +320,7 @@ export async function buildDemoDist(
   }
   indexHtml = indexHtml.replace(
     cssLinksBlockRe,
-    `\n  <link rel="stylesheet" href="${basePrefix}assets/pinn-app.min.css?v=${cssHash}" />`
+    `\n  <link rel="stylesheet" href="${basePrefix}assets/${appCssName}" />`
   );
 
   const jsScriptsBlockRe = /(?:\s*<script\s+src="\.\/js\/[^"]+"><\/script>)+/;
@@ -331,7 +329,7 @@ export async function buildDemoDist(
   }
   indexHtml = indexHtml.replace(
     jsScriptsBlockRe,
-    `\n  <script src="${basePrefix}assets/pinn-app.min.js?v=${jsHash}" data-pinn-base="${basePrefix}"></script>`
+    `\n  <script src="${basePrefix}assets/${appJsName}" data-pinn-base="${basePrefix}"></script>`
   );
 
   if (basePrefix !== "./") {
@@ -361,11 +359,10 @@ export async function buildDemoDist(
 
   const screenCssBuf = await fsp.readFile(prebuiltCssPath);
   const screenJsBuf = await fsp.readFile(prebuiltJsPath);
-  await fsp.writeFile(path.join(screenDstDir, "screen.min.css"), screenCssBuf);
-  await fsp.writeFile(path.join(screenDstDir, "screen.min.js"), screenJsBuf);
-
-  const screenCssHash = sha256Hex(screenCssBuf).slice(0, 8);
-  const screenJsHash = sha256Hex(screenJsBuf).slice(0, 8);
+  const screenCssName = hashedAssetName("screen", contentHash8(screenCssBuf), ".min.css");
+  await fsp.writeFile(path.join(screenDstDir, screenCssName), screenCssBuf);
+  const screenJsName = hashedAssetName("screen", contentHash8(screenJsBuf), ".min.js");
+  await fsp.writeFile(path.join(screenDstDir, screenJsName), screenJsBuf);
   const rootFromScreen = basePrefix === "./" ? "../" : basePrefix;
   const screenAssetPrefix = basePrefix === "./" ? "./" : `${basePrefix}screen/`;
 
@@ -373,7 +370,7 @@ export async function buildDemoDist(
 
   screenHtml = screenHtml.replace(
     /(<link\b[^>]*rel="icon"[^>]*href=")(?:\.\.\/|\.\/)favicon\.svg(?:\?v=[0-9a-f]+)?(")/i,
-    `$1${rootFromScreen}favicon.svg?v=${faviconHash}$2`
+    `$1${rootFromScreen}favicon.svg$2`
   );
   screenHtml = screenHtml.replace(
     /(<a\b[^>]*id="btnBackConsole"[^>]*href=")(?:\.\/|\.\.\/)(")/i,
@@ -381,11 +378,11 @@ export async function buildDemoDist(
   );
   screenHtml = screenHtml.replace(
     /(<link\b[^>]*rel="stylesheet"[^>]*href=")\.\/screen\.min\.css(?:\?v=[0-9a-f]+)?(")/i,
-    `$1${screenAssetPrefix}screen.min.css?v=${screenCssHash}$2`
+    `$1${screenAssetPrefix}${screenCssName}$2`
   );
   screenHtml = screenHtml.replace(
     /(<script\b[^>]*src=")\.\/screen\.min\.js(?:\?v=[0-9a-f]+)?(")/i,
-    `$1${screenAssetPrefix}screen.min.js?v=${screenJsHash}$2`
+    `$1${screenAssetPrefix}${screenJsName}$2`
   );
 
   await fsp.writeFile(path.join(screenDstDir, "index.html"), screenHtml, "utf8");
@@ -421,10 +418,10 @@ export async function buildDemoDist(
     "/assets/*",
     "  Cache-Control: public, max-age=31536000, immutable",
     "",
-    "/screen/screen.min.css",
+    `/screen/${screenCssName}`,
     "  Cache-Control: public, max-age=31536000, immutable",
     "",
-    "/screen/screen.min.js",
+    `/screen/${screenJsName}`,
     "  Cache-Control: public, max-age=31536000, immutable",
     "",
     "/favicon.svg",

@@ -4,9 +4,18 @@
  * Pure Node.js 22 ESM — zero external packages, deterministic offline output.
  */
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
+export function contentHash8(input) {
+  return createHash("sha256").update(input).digest("hex").slice(0, 8);
+}
+
+export function hashedAssetName(stem, hash, ext) {
+  return `${stem}.${hash}${ext}`;
+}
 
 export const SPDX_BANNER = "/*! SPDX-License-Identifier: Apache-2.0 */";
 
