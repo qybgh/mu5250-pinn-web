@@ -1,0 +1,266 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * OpenWrt-PINN Optical Liquid Glass Layer System
+ *
+ * 1. Floating Control Layer (.optic):
+ *    - Chromium (data-optics="svg-sdf"): Convex-bevel SDF SVG <feDisplacementMap> edge refraction
+ *      (7-10px rim only; 0 interior warp) + R/G/B chromatic dispersion + crisp 45° Fresnel ring.
+ *    - Safari/Firefox (data-optics="css-specular"): High-fidelity multi-layer blur/saturation
+ *      + CSS mask-composite: exclude 1px 45° Fresnel dual-tone specular ring + pointer sheen.
+ * 2. Content Reading Layer (.surface):
+ *    - Calm luminous velvet-glass surface maintaining WCAG AA >= 4.5:1 legibility.
+ * 3. Reduced Transparency:
+ *    - Crisp opaque solid mode honoring prefers-reduced-transparency and manual toggle.
+ */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: clip;
+}
+
+::selection {
+  background: var(--selection-bg);
+  color: var(--text-primary);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Sculptural Wallpaper Canvas + Protective Scrim */
+.pinn-backdrop {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  pointer-events: none;
+  display: block;
+}
+
+.pinn-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.08) 0%,
+    rgba(0, 0, 0, 0.02) 44%,
+    rgba(0, 0, 0, 0.14) 100%
+  );
+}
+html[data-polarity="light"] .pinn-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.10) 0%,
+    rgba(255, 255, 255, 0.02) 45%,
+    rgba(255, 255, 255, 0.14) 100%
+  );
+}
+
+.pinn-optics-svg {
+  position: fixed;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* ---- Floating Optical Layer (.optic) ---- */
+.optic {
+  position: relative;
+  isolation: isolate;
+  background: var(--optic-bg);
+  -webkit-backdrop-filter: blur(var(--optic-blur)) saturate(var(--optic-sat)) brightness(var(--optic-bright));
+  backdrop-filter: blur(var(--optic-blur)) saturate(var(--optic-sat)) brightness(var(--optic-bright));
+  box-shadow: var(--optic-drop-shadow), var(--optic-inner-shadow);
+  border-radius: var(--radius-xl);
+}
+
+/* 1px 45-degree Fresnel Dual-Tone Specular Ring via mask-composite: exclude */
+.optic::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  background: linear-gradient(
+    135deg,
+    var(--optic-rim-light) 0%,
+    var(--optic-rim-mid) 36%,
+    var(--optic-rim-mid) 66%,
+    var(--optic-rim-back) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* Interactive Pointer-Reactive Specular Sheen (disabled under reduced motion) */
+.optic-interactive::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0;
+  background: radial-gradient(
+    220px circle at var(--mx, 50%) var(--my, 20%),
+    var(--optic-sheen) 0%,
+    transparent 68%
+  );
+  transition: opacity var(--dur-fast) var(--ease-out);
+}
+.optic-interactive:hover::after,
+.optic-interactive:focus-within::after {
+  opacity: 1;
+}
+
+.optic-pill {
+  border-radius: var(--radius-pill);
+  background: var(--optic-pill-bg);
+}
+
+/* Chromium True Convex-Bevel SDF Edge Refraction + R/G/B Dispersion (Liquid material ONLY) */
+html[data-material="liquid"][data-optics="svg-sdf"][data-reduced-transparency="false"] .optic-sidebar {
+  backdrop-filter: url(#pinn-lens-sidebar) blur(10px) saturate(190%) brightness(1.07);
+}
+html[data-material="liquid"][data-optics="svg-sdf"][data-reduced-transparency="false"] .optic-topbar {
+  backdrop-filter: url(#pinn-lens-topbar) blur(10px) saturate(190%) brightness(1.07);
+}
+html[data-material="liquid"][data-optics="svg-sdf"][data-reduced-transparency="false"] .optic-pill {
+  backdrop-filter: url(#pinn-lens-pill) blur(9px) saturate(195%) brightness(1.08);
+}
+html[data-material="liquid"][data-optics="svg-sdf"][data-reduced-transparency="false"] .optic-dialog {
+  backdrop-filter: url(#pinn-lens-dialog) blur(12px) saturate(185%) brightness(1.06);
+}
+html[data-material="liquid"][data-optics="svg-sdf"][data-reduced-transparency="false"] .optic-showcase {
+  backdrop-filter: url(#pinn-lens-card) blur(8px) saturate(195%) brightness(1.08);
+}
+
+/* ---- Content Reading Layer (.surface) ---- */
+.surface {
+  position: relative;
+  background: var(--surface-bg);
+  -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(145%);
+  backdrop-filter: blur(var(--surface-blur)) saturate(145%);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--surface-shadow);
+}
+
+/* ---- Reduced Transparency Solid Mode ---- */
+html[data-reduced-transparency="true"] .pinn-backdrop,
+html[data-reduced-transparency="true"] .pinn-scrim {
+  opacity: 0.14;
+}
+html[data-reduced-transparency="true"] .optic,
+html[data-reduced-transparency="true"] .optic-pill,
+html[data-reduced-transparency="true"] .optic-sidebar,
+html[data-reduced-transparency="true"] .optic-topbar,
+html[data-reduced-transparency="true"] .optic-dialog,
+html[data-reduced-transparency="true"] .optic-showcase {
+  background: var(--solid-optic-bg) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 1px solid var(--solid-border);
+}
+html[data-reduced-transparency="true"] .optic::before,
+html[data-reduced-transparency="true"] .optic::after {
+  display: none;
+}
+html[data-reduced-transparency="true"] .surface {
+  background: var(--solid-surface-bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--solid-border);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .optic, .optic-pill, .optic-sidebar, .optic-topbar, .optic-dialog, .optic-showcase {
+    background: var(--solid-optic-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    border: 1px solid var(--solid-border);
+  }
+  .surface {
+    background: var(--solid-surface-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .optic-interactive::after {
+    display: none;
+  }
+}
+
+/* Numeric & Monospace Typography Discipline */
+.kpi-num, .num-tabular {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* RF Brand Emblem */
+.pinn-emblem {
+  display: inline-block;
+  flex-shrink: 0;
+  color: var(--text-primary);
+}
+.pinn-emblem-dot {
+  fill: var(--emblem-dot);
+  transition: fill var(--dur-med) var(--ease-out);
+}
+html[data-material="silk"] .pinn-emblem-badge {
+  background: var(--surface-subtle);
+  border: 1px solid var(--surface-border);
+  border-radius: 12px;
+  padding: 5px;
+}
+
+/* Keyboard Focus Rings */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

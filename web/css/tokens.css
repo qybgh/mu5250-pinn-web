@@ -1,0 +1,343 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/*
+ * OpenWrt-PINN Web Console — Design Tokens
+ * Heritage: Screen v8 sculptural wallpapers & 3 optical materials × iOS/macOS 26 Liquid Glass.
+ */
+
+:root {
+  color-scheme: dark;
+  /* Typography: proportional sans-serif with tabular numerals; zero dotted-zero monospace on KPIs */
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC",
+    "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  /* Radii (Liquid default; Silk & Prism override) */
+  --radius-xl: 26px;
+  --radius-lg: 20px;
+  --radius-md: 14px;
+  --radius-sm: 10px;
+  --radius-pill: 999px;
+
+  /* Motion */
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 160ms;
+  --dur-med: 260ms;
+  --dur-spring: 360ms;
+
+  /* Layout */
+  --sidebar-w: 244px;
+  --topbar-h: 64px;
+  --content-max: 1180px;
+  --tap-min: 44px;
+
+  /* Dark Default Tokens (Glacier / Liquid) */
+  --bg-base: #0b1020;
+  --text-primary: #f5f6fa;
+  --text-secondary: #c6d0e2;
+  --text-muted: #909cb2;
+  --text-on-primary: #0b0d12;
+
+  /* Semantic State Colors (Low-saturation optical tones matching gfx.js) */
+  --ok: #74d098;
+  --ok-text: #beecd0;
+  --ok-bg: rgba(92, 186, 132, 0.16);
+  --ok-border: rgba(116, 208, 152, 0.34);
+
+  --warn: #e4b870;
+  --warn-text: #f6dcac;
+  --warn-bg: rgba(214, 166, 86, 0.16);
+  --warn-border: rgba(228, 184, 112, 0.34);
+
+  --danger: #e88686;
+  --danger-text: #f8bab8;
+  --danger-bg: rgba(204, 72, 74, 0.20);
+  --danger-border: rgba(232, 134, 134, 0.38);
+  --danger-solid: #c2393d;
+  --danger-solid-hover: #d44448;
+
+  --accent: #84b2f0;
+  --accent-text: #c2dcff;
+  --accent-soft: rgba(132, 178, 240, 0.16);
+  --accent-border: rgba(132, 178, 240, 0.36);
+
+  /* Primary CTA */
+  --primary-bg: linear-gradient(155deg, rgba(248, 250, 255, 0.96), rgba(234, 240, 248, 0.92));
+  --primary-bg-hover: linear-gradient(155deg, #ffffff, rgba(242, 246, 252, 0.98));
+  --primary-fg: #0b0d12;
+  --primary-shadow: 0 8px 22px -6px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+
+  /* Floating Optic Layer (Liquid Dark Default) */
+  --optic-bg: linear-gradient(148deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.055) 48%,
+    rgba(255, 255, 255, 0.105) 100%);
+  --optic-pill-bg: linear-gradient(150deg,
+    rgba(255, 255, 255, 0.17) 0%,
+    rgba(255, 255, 255, 0.07) 52%,
+    rgba(255, 255, 255, 0.12) 100%);
+  --optic-thumb-bg: linear-gradient(155deg,
+    rgba(255, 255, 255, 0.26) 0%,
+    rgba(255, 255, 255, 0.13) 55%,
+    rgba(255, 255, 255, 0.19) 100%);
+  --optic-blur: 24px;
+  --optic-sat: 190%;
+  --optic-bright: 1.07;
+  --optic-rim-light: rgba(255, 255, 255, 0.56);
+  --optic-rim-mid: rgba(255, 255, 255, 0.12);
+  --optic-rim-back: rgba(190, 218, 255, 0.24);
+  --optic-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26), inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+  --optic-drop-shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.52), 0 4px 12px -4px rgba(0, 0, 0, 0.30);
+  --optic-sheen: rgba(255, 255, 255, 0.18);
+
+  /* Content Reading Layer (.surface — calm luminous glass-velvet for >= 4.5:1 AA legibility) */
+  --surface-bg: rgba(17, 21, 31, 0.62);
+  --surface-bg-hover: rgba(24, 30, 44, 0.72);
+  --surface-subtle: rgba(255, 255, 255, 0.055);
+  --surface-border: rgba(255, 255, 255, 0.13);
+  --surface-border-strong: rgba(255, 255, 255, 0.22);
+  --surface-divider: rgba(255, 255, 255, 0.09);
+  --surface-blur: 18px;
+  --surface-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.44);
+
+  /* Inputs & Controls */
+  --input-bg: rgba(9, 12, 20, 0.52);
+  --input-border: rgba(255, 255, 255, 0.16);
+  --input-focus-ring: rgba(132, 178, 240, 0.55);
+
+  /* Solid Fallbacks (Reduced Transparency) */
+  --solid-optic-bg: #151a26;
+  --solid-surface-bg: #121722;
+  --solid-subtle-bg: #1b2232;
+  --solid-border: rgba(255, 255, 255, 0.18);
+
+  /* Emblem dot (defaults to currentColor; Prism switches to terracotta) */
+  --emblem-dot: currentColor;
+
+  /* Selection & Scrollbar */
+  --selection-bg: rgba(132, 178, 240, 0.32);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.22);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.36);
+}
+
+/* ---- Wallpaper-Tinted Dark Secondary Text Harmony (gfx.js parity) ---- */
+html[data-polarity="dark"][data-wallpaper="amber"] {
+  --bg-base: #140c08;
+  --text-secondary: #decec0;
+  --text-muted: #a89688;
+  --optic-rim-back: rgba(244, 186, 122, 0.28);
+  --surface-bg: rgba(26, 16, 11, 0.64);
+  --solid-optic-bg: #231610;
+  --solid-surface-bg: #1b110c;
+  --solid-subtle-bg: #2a1b13;
+}
+html[data-polarity="dark"][data-wallpaper="obsidian"] {
+  --bg-base: #060608;
+  --text-secondary: #c2c6d0;
+  --text-muted: #8c909c;
+  --optic-rim-back: rgba(214, 218, 228, 0.22);
+  --surface-bg: rgba(15, 16, 20, 0.68);
+  --solid-optic-bg: #15161b;
+  --solid-surface-bg: #101115;
+  --solid-subtle-bg: #1b1d24;
+}
+html[data-polarity="dark"][data-wallpaper="crimson"] {
+  --bg-base: #12060b;
+  --text-secondary: #e0c6cc;
+  --text-muted: #aa9098;
+  --optic-rim-back: rgba(238, 142, 138, 0.26);
+  --surface-bg: rgba(25, 11, 17, 0.64);
+  --solid-optic-bg: #221018;
+  --solid-surface-bg: #1a0c12;
+  --solid-subtle-bg: #2b151e;
+}
+html[data-polarity="dark"][data-wallpaper="mist"] {
+  --bg-base: #121a22;
+  --text-secondary: #c8d4de;
+  --text-muted: #92a0ae;
+  --optic-rim-back: rgba(178, 198, 212, 0.26);
+  --surface-bg: rgba(20, 29, 38, 0.64);
+  --solid-optic-bg: #1a2631;
+  --solid-surface-bg: #151f29;
+  --solid-subtle-bg: #212f3d;
+}
+
+/* ---- Light Polarity ---- */
+html[data-polarity="light"] {
+  color-scheme: light;
+  --bg-base: #dceaf8;
+  --text-primary: #12141a;
+  --text-secondary: #404756;
+  --text-muted: #626b7c;
+  --text-on-primary: #ffffff;
+
+  --ok: #1e8048;
+  --ok-text: #145e34;
+  --ok-bg: rgba(30, 128, 72, 0.12);
+  --ok-border: rgba(30, 128, 72, 0.30);
+
+  --warn: #945c10;
+  --warn-text: #724408;
+  --warn-bg: rgba(148, 92, 16, 0.12);
+  --warn-border: rgba(148, 92, 16, 0.30);
+
+  --danger: #ac2e30;
+  --danger-text: #8c2022;
+  --danger-bg: rgba(172, 46, 48, 0.12);
+  --danger-border: rgba(172, 46, 48, 0.30);
+  --danger-solid: #b22c30;
+  --danger-solid-hover: #9a2326;
+
+  --accent: #2a66c4;
+  --accent-text: #1c4d9c;
+  --accent-soft: rgba(42, 102, 196, 0.12);
+  --accent-border: rgba(42, 102, 196, 0.30);
+
+  --primary-bg: linear-gradient(155deg, #1b1f29, #10131b);
+  --primary-bg-hover: linear-gradient(155deg, #272d3b, #171b26);
+  --primary-fg: #ffffff;
+  --primary-shadow: 0 8px 20px -6px rgba(16, 20, 32, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+
+  --optic-bg: linear-gradient(148deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(255, 255, 255, 0.44) 48%,
+    rgba(255, 255, 255, 0.62) 100%);
+  --optic-pill-bg: linear-gradient(150deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(255, 255, 255, 0.50) 52%,
+    rgba(255, 255, 255, 0.68) 100%);
+  --optic-thumb-bg: linear-gradient(155deg,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.80) 100%);
+  --optic-blur: 24px;
+  --optic-sat: 185%;
+  --optic-bright: 1.03;
+  --optic-rim-light: rgba(255, 255, 255, 0.94);
+  --optic-rim-mid: rgba(18, 22, 34, 0.08);
+  --optic-rim-back: rgba(18, 22, 34, 0.14);
+  --optic-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(18, 22, 34, 0.08);
+  --optic-drop-shadow: 0 14px 32px -12px rgba(20, 32, 56, 0.18), 0 4px 12px -4px rgba(20, 32, 56, 0.10);
+  --optic-sheen: rgba(255, 255, 255, 0.55);
+
+  --surface-bg: rgba(255, 255, 255, 0.74);
+  --surface-bg-hover: rgba(255, 255, 255, 0.86);
+  --surface-subtle: rgba(18, 22, 34, 0.045);
+  --surface-border: rgba(18, 22, 34, 0.10);
+  --surface-border-strong: rgba(18, 22, 34, 0.18);
+  --surface-divider: rgba(18, 22, 34, 0.08);
+  --surface-blur: 20px;
+  --surface-shadow: 0 10px 26px -12px rgba(22, 34, 58, 0.14);
+
+  --input-bg: rgba(255, 255, 255, 0.82);
+  --input-border: rgba(18, 22, 34, 0.16);
+  --input-focus-ring: rgba(42, 102, 196, 0.35);
+
+  --solid-optic-bg: #f6f8fc;
+  --solid-surface-bg: #ffffff;
+  --solid-subtle-bg: #eef2f8;
+  --solid-border: rgba(18, 22, 34, 0.14);
+
+  --selection-bg: rgba(42, 102, 196, 0.22);
+  --scrollbar-thumb: rgba(18, 22, 34, 0.20);
+  --scrollbar-thumb-hover: rgba(18, 22, 34, 0.34);
+}
+
+html[data-polarity="light"][data-wallpaper="amber"] { --bg-base: #f6ece0; }
+html[data-polarity="light"][data-wallpaper="obsidian"] { --bg-base: #e5e8ee; }
+html[data-polarity="light"][data-wallpaper="crimson"] { --bg-base: #f5e6eb; }
+html[data-polarity="light"][data-wallpaper="mist"] { --bg-base: #e8eef6; }
+
+/* ---- Material 2: Silk (Velvet Frost — screen v8 Silk parity) ---- */
+html[data-material="silk"] {
+  --radius-xl: 22px;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --radius-sm: 9px;
+}
+html[data-material="silk"][data-polarity="dark"] {
+  --optic-bg: linear-gradient(160deg, rgba(26, 30, 40, 0.72), rgba(20, 23, 31, 0.66));
+  --optic-pill-bg: rgba(26, 30, 40, 0.74);
+  --optic-thumb-bg: rgba(255, 255, 255, 0.16);
+  --optic-blur: 28px;
+  --optic-sat: 135%;
+  --optic-bright: 1.02;
+  --optic-rim-light: rgba(255, 255, 255, 0.26);
+  --optic-rim-mid: rgba(255, 255, 255, 0.08);
+  --optic-rim-back: rgba(255, 255, 255, 0.12);
+  --optic-sheen: rgba(255, 255, 255, 0.08);
+  --surface-bg: rgba(20, 23, 31, 0.74);
+  --surface-bg-hover: rgba(28, 32, 43, 0.82);
+}
+html[data-material="silk"][data-polarity="light"] {
+  --optic-bg: linear-gradient(160deg, rgba(255, 255, 255, 0.84), rgba(248, 250, 254, 0.78));
+  --optic-pill-bg: rgba(255, 255, 255, 0.86);
+  --optic-thumb-bg: rgba(255, 255, 255, 0.98);
+  --optic-blur: 28px;
+  --optic-sat: 130%;
+  --optic-bright: 1.01;
+  --optic-rim-light: rgba(255, 255, 255, 0.90);
+  --optic-rim-mid: rgba(18, 22, 34, 0.08);
+  --optic-rim-back: rgba(18, 22, 34, 0.10);
+  --optic-sheen: rgba(255, 255, 255, 0.25);
+  --surface-bg: rgba(255, 255, 255, 0.84);
+  --surface-bg-hover: rgba(255, 255, 255, 0.92);
+}
+
+/* ---- Material 3: Prism (Smoked Instrument + Single Terracotta #E85C2A / #CC4214) ---- */
+html[data-material="prism"] {
+  --radius-xl: 18px;
+  --radius-lg: 14px;
+  --radius-md: 10px;
+  --radius-sm: 8px;
+  --emblem-dot: var(--accent);
+}
+html[data-material="prism"][data-polarity="dark"] {
+  --accent: #e85c2a;
+  --accent-text: #ff9a74;
+  --accent-soft: rgba(232, 92, 42, 0.18);
+  --accent-border: rgba(232, 92, 42, 0.46);
+  --primary-bg: linear-gradient(155deg, #e85c2a, #cc4214);
+  --primary-bg-hover: linear-gradient(155deg, #f26836, #d94c1d);
+  --primary-fg: #ffffff;
+  --primary-shadow: 0 8px 22px -6px rgba(204, 66, 20, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  --optic-bg: linear-gradient(160deg, rgba(16, 17, 22, 0.84), rgba(11, 12, 16, 0.88));
+  --optic-pill-bg: rgba(14, 15, 20, 0.86);
+  --optic-thumb-bg: rgba(232, 92, 42, 0.22);
+  --optic-blur: 18px;
+  --optic-sat: 120%;
+  --optic-bright: 0.98;
+  --optic-rim-light: rgba(255, 255, 255, 0.24);
+  --optic-rim-mid: rgba(255, 255, 255, 0.08);
+  --optic-rim-back: rgba(232, 92, 42, 0.24);
+  --optic-sheen: rgba(232, 92, 42, 0.10);
+  --surface-bg: rgba(13, 14, 18, 0.82);
+  --surface-bg-hover: rgba(20, 22, 28, 0.88);
+  --input-focus-ring: rgba(232, 92, 42, 0.48);
+  --selection-bg: rgba(232, 92, 42, 0.30);
+}
+html[data-material="prism"][data-polarity="light"] {
+  --accent: #cc4214;
+  --accent-text: #a8330d;
+  --accent-soft: rgba(204, 66, 20, 0.12);
+  --accent-border: rgba(204, 66, 20, 0.36);
+  --primary-bg: linear-gradient(155deg, #cc4214, #b1360d);
+  --primary-bg-hover: linear-gradient(155deg, #d84b1c, #bd3d12);
+  --primary-fg: #ffffff;
+  --primary-shadow: 0 8px 20px -6px rgba(177, 54, 13, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  --optic-bg: linear-gradient(160deg, rgba(248, 249, 252, 0.88), rgba(240, 242, 247, 0.84));
+  --optic-pill-bg: rgba(248, 249, 252, 0.90);
+  --optic-thumb-bg: rgba(204, 66, 20, 0.14);
+  --optic-blur: 18px;
+  --optic-sat: 120%;
+  --optic-bright: 1.00;
+  --optic-rim-light: rgba(255, 255, 255, 0.92);
+  --optic-rim-mid: rgba(18, 20, 26, 0.10);
+  --optic-rim-back: rgba(204, 66, 20, 0.22);
+  --optic-sheen: rgba(204, 66, 20, 0.08);
+  --surface-bg: rgba(250, 251, 253, 0.88);
+  --surface-bg-hover: rgba(255, 255, 255, 0.95);
+  --input-focus-ring: rgba(204, 66, 20, 0.38);
+  --selection-bg: rgba(204, 66, 20, 0.22);
+}
