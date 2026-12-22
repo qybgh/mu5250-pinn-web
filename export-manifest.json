@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "base_path": "./",
   "file_count": 10,
-  "total_bytes": 813344,
+  "total_bytes": 814710,
   "files": [
     {
       "path": ".nojekyll",
@@ -34,17 +34,17 @@
     {
       "path": "screen/index.html",
       "bytes": 4553,
-      "sha256": "db691286a4e79282d95cd9780729f2aab8cf3b86f3ee8725298b696f5c5c02db"
+      "sha256": "dab51f8879752a502900b96f14b28047a3cc896a64c5a78050a0fd7ed329df2a"
     },
     {
       "path": "screen/screen.min.css",
-      "bytes": 17163,
-      "sha256": "81234615a9b07486ef971512d244e6d71efa4c95c20ce790b236f5fd607eafe6"
+      "bytes": 17234,
+      "sha256": "76a107124508ef991174a591645dd0431dff7e4cabb95ee6aa2aff3fe7485aa3"
     },
     {
       "path": "screen/screen.min.js",
-      "bytes": 306269,
-      "sha256": "79a3eec825e35e03b37d301bc4c997f5f910a8b888948bd4f3cbd2a8b6eb11b3"
+      "bytes": 307564,
+      "sha256": "e0f531262ba529bd43597c197ab6ca2b82e4c5b024fce1bdc2199dab4c39a631"
     },
     {
       "path": "trademark.html",
@@ -54,7 +54,7 @@
     {
       "path": "web-manifest.json",
       "bytes": 1499,
-      "sha256": "793ab398f656ee80f151e9885e808b482638913aa611286097903f70e7609c44"
+      "sha256": "a6b7b9f4e42a60e225dcf5e46443efa7a317cf14f16155ccf1e88da7e3519f63"
     }
   ]
 }

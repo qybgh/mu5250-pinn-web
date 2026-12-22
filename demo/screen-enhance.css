@@ -24,6 +24,7 @@
 
 @media (max-width: 600px) {
   .wb-shell {
+    padding-top: max(58px, calc(env(safe-area-inset-top) + 18px)) !important;
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
   }

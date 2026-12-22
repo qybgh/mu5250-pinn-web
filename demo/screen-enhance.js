@@ -53,10 +53,80 @@
   });
   engine.rgb565Mode = false;
 
+  // 1b. WebKit / iOS Safari Canvas 2D Metal texture race guard:
+  // Reusing one offCanvas for multiple putImageData -> drawImage calls within a single
+  // frame causes deferred GPU rasterization races & black-backdrop / chroma corruption
+  // on iOS Safari. Use a per-frame pool of isolated willReadFrequently 2D canvases.
+  const flushPool = [];
+  let flushPoolIdx = 0;
+
+  function acquireFlushSurface(w, h) {
+    let slot = flushPool[flushPoolIdx++];
+    if (!slot) {
+      const c = document.createElement("canvas");
+      c.width = w;
+      c.height = h;
+      const ctx2d = c.getContext("2d", { willReadFrequently: true });
+      slot = { canvas: c, ctx: ctx2d, imgData: ctx2d ? ctx2d.createImageData(w, h) : null };
+      flushPool.push(slot);
+    }
+    return slot;
+  }
+
   if (typeof gfx.beginFrame === "function") {
     const origBeginFrame = gfx.beginFrame.bind(gfx);
     gfx.beginFrame = function (pal) {
+      flushPoolIdx = 0;
       return origBeginFrame(pal, Boolean(engine.rgb565Mode));
+    };
+  }
+
+  if (typeof gfx.flushLayer === "function") {
+    const W = proto.Gfx.GFX_W || 320;
+    const H = proto.Gfx.GFX_H || 480;
+    gfx.flushLayer = function () {
+      if (this.layerDirty && this.ctx && this.layerRgba) {
+        const slot = acquireFlushSurface(W, H);
+        if (slot.ctx && slot.imgData) {
+          slot.imgData.data.set(this.layerRgba);
+          slot.ctx.putImageData(slot.imgData, 0, 0);
+          this.ctx.save();
+          this.ctx.setTransform(1, 0, 0, 1, 0, 0);
+          this.ctx.imageSmoothingEnabled = false;
+          this.ctx.drawImage(
+            slot.canvas,
+            0,
+            0,
+            W,
+            H,
+            0,
+            0,
+            W * this.dpr,
+            H * this.dpr
+          );
+          this.ctx.restore();
+        }
+      }
+      if (this.layerRgba) this.layerRgba.fill(0);
+      this.layerDirty = false;
+
+      if (this.drawOps && this.drawOps.length > 0) {
+        if (this.ctx) {
+          for (let i = 0; i < this.drawOps.length; i++) {
+            const op = this.drawOps[i];
+            this.ctx.save();
+            this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+            if (op.cx0 > 0 || op.cy0 > 0 || op.cx1 < W || op.cy1 < H) {
+              this.ctx.beginPath();
+              this.ctx.rect(op.cx0, op.cy0, op.cx1 - op.cx0, op.cy1 - op.cy0);
+              this.ctx.clip();
+            }
+            op.fn(this.ctx);
+            this.ctx.restore();
+          }
+        }
+        this.drawOps.length = 0;
+      }
     };
   }
 
