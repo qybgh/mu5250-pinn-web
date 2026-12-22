@@ -3,9 +3,14 @@
   "architecture": "route2",
   "license": "Apache-2.0",
   "base_path": "./",
-  "file_count": 10,
-  "total_bytes": 814710,
+  "file_count": 11,
+  "total_bytes": 815518,
   "files": [
+    {
+      "path": "_headers",
+      "bytes": 665,
+      "sha256": "b43cdbc6d2215322b15e5425c7a4ef3a187fc14b5f51342b3921c6c59664dd60"
+    },
     {
       "path": ".nojekyll",
       "bytes": 0,
@@ -53,8 +58,8 @@
     },
     {
       "path": "web-manifest.json",
-      "bytes": 1499,
-      "sha256": "a6b7b9f4e42a60e225dcf5e46443efa7a317cf14f16155ccf1e88da7e3519f63"
+      "bytes": 1642,
+      "sha256": "0ef39c93d86e9f34f658cc39e0646eadac643afa111955e284099b497a570608"
     }
   ]
 }

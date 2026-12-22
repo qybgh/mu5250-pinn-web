@@ -397,8 +397,41 @@ export async function buildDemoDist(
   }
   await fsp.writeFile(path.join(outDir, "trademark.html"), trademarkHtml, "utf8");
 
-  // 6. Write <outDir>/.nojekyll
+  // 6. Write <outDir>/.nojekyll and <outDir>/_headers (CDN edge caching policy)
   await fsp.writeFile(path.join(outDir, ".nojekyll"), "", "utf8");
+  const headersContent = [
+    "/",
+    "  Cache-Control: public, max-age=60, s-maxage=600",
+    "",
+    "/index.html",
+    "  Cache-Control: public, max-age=60, s-maxage=600",
+    "",
+    "/screen/",
+    "  Cache-Control: public, max-age=60, s-maxage=600",
+    "",
+    "/screen/index.html",
+    "  Cache-Control: public, max-age=60, s-maxage=600",
+    "",
+    "/trademark",
+    "  Cache-Control: public, max-age=300, s-maxage=3600",
+    "",
+    "/trademark.html",
+    "  Cache-Control: public, max-age=300, s-maxage=3600",
+    "",
+    "/assets/*",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+    "/screen/screen.min.css",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+    "/screen/screen.min.js",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+    "/favicon.svg",
+    "  Cache-Control: public, max-age=86400, s-maxage=604800",
+    "",
+  ].join("\n");
+  await fsp.writeFile(path.join(outDir, "_headers"), headersContent, "utf8");
 
   // 7. Write <outDir>/web-manifest.json so every staged file hash matches final bytes
   const webManifestPath = path.join(outDir, "web-manifest.json");

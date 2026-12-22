@@ -105,6 +105,7 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
     "index.html",
     "trademark.html",
     "favicon.svg",
+    "_headers",
     "assets/pinn-app.min.css",
     "assets/pinn-app.min.js",
     "screen/index.html",

@@ -2,9 +2,14 @@
   "schema_version": 1,
   "license": "Apache-2.0",
   "base_path": "./",
-  "file_count": 9,
-  "total_bytes": 813211,
+  "file_count": 10,
+  "total_bytes": 813876,
   "files": [
+    {
+      "path": "_headers",
+      "bytes": 665,
+      "sha256": "b43cdbc6d2215322b15e5425c7a4ef3a187fc14b5f51342b3921c6c59664dd60"
+    },
     {
       "path": ".nojekyll",
       "bytes": 0,
