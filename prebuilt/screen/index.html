@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+<title>OpenWrt-PINN · 机身小屏交互体验</title>
+<link rel="icon" type="image/svg+xml" href="../favicon.svg" />
+<link rel="stylesheet" href="./screen.min.css" />
+</head>
+<body>
+<div class="wb-shell">
+<header class="wb-topbar">
+<div class="wb-brand">
+<svg class="wb-emblem" viewBox="0 0 32 32" width="24" height="24" aria-hidden="true">
+<path d="M8.2 21.8 A11 11 0 1 1 23.8 21.8" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+<path d="M11.2 19.3 A6.6 6.6 0 1 1 20.8 19.3" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+<circle class="wb-emblem-dot" cx="16" cy="14.8" r="2.5" fill="currentColor" />
+<line x1="16" y1="19.4" x2="16" y2="27.2" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" />
+</svg>
+<div class="wb-titles">
+<h1 id="wbTitle">OpenWrt-PINN · 机身小屏交互体验</h1>
+<p id="wbSubtitle">拟真机身外壳 · 光学玻璃材质 · 支持触控滑动与侧边电源键交互</p>
+</div>
+</div>
+<div class="wb-top-actions">
+<a class="wb-chip" id="btnBackConsole" href="./" style="display:inline-flex;align-items:center;text-decoration:none">← 返回控制台</a>
+<button type="button" class="wb-chip wb-chip-accent" id="btnReplayBoot"></button>
+<button type="button" class="wb-chip" id="btnToggle565"></button>
+<button type="button" class="wb-chip" id="btnToggleLocale"></button>
+</div>
+</header>
+<main class="wb-grid">
+<aside class="wb-panel" aria-labelledby="secLookTitle">
+<section class="wb-section">
+<div class="wb-sec-hdr">
+<h2 id="secLookTitle">光学材质与壁纸</h2>
+<button type="button" class="wb-mini-btn" id="btnPolarity"></button>
+</div>
+<div class="wb-seg-3" id="styleBtns"></div>
+<div class="wb-wp-grid" id="wpBtns"></div>
+</section>
+<section class="wb-section">
+<div class="wb-sec-hdr">
+<h2 id="secHwTitle">显示与隐私仿真</h2>
+</div>
+<div class="wb-toggle-list">
+<label class="wb-switch-row">
+<span id="lblDither">16-bit RGB565 + 64×64 蓝噪声抖动</span>
+<input type="checkbox" id="chkRgb565" checked />
+</label>
+<label class="wb-switch-row">
+<span id="lblRedact">隐私脱敏模式 (--redact)</span>
+<input type="checkbox" id="chkRedact" />
+</label>
+</div>
+<div class="wb-slider-row">
+<div class="wb-slider-hdr">
+<span id="lblBright">背光亮度</span>
+<strong id="valBright">72%</strong>
+</div>
+<input type="range" id="rngBright" min="5" max="100" value="72" />
+</div>
+</section>
+<section class="wb-section">
+<div class="wb-sec-hdr">
+<h2 id="secPresetTitle">场景预设</h2>
+</div>
+<div class="wb-preset-list" id="presetBtns"></div>
+</section>
+<section class="wb-section">
+<div class="wb-sec-hdr">
+<h2 id="secUpdateSimTitle">检查更新模拟结果</h2>
+</div>
+<div class="wb-seg-2" id="updateOutcomeBtns"></div>
+</section>
+</aside>
+<section class="wb-stage" aria-label="320x480 Screen Simulator">
+<div class="device-stage-wrap">
+<div class="device-chassis" id="deviceChassis">
+<div class="device-bezel-top">
+<span class="device-led" id="deviceLed"></span>
+<span class="device-res-tag" id="deviceResTag">320 × 480 · RGB565</span>
+</div>
+<div class="device-screen-frame">
+<canvas id="screenCanvas" width="320" height="480"></canvas>
+</div>
+<div class="device-bezel-bot">
+<span id="gestureHint">左右滑动切页 · 顶栏下拉控制中心 · 左缘右滑返回</span>
+</div>
+<button
+type="button"
+class="device-pwr-key"
+id="hwPowerBtn"
+aria-label="Power Key"
+>
+<span class="device-pwr-cap"></span>
+</button>
+</div>
+</div>
+<div class="wb-hw-bar">
+<button type="button" class="wb-hw-btn" id="btnShortPwr"></button>
+<button type="button" class="wb-hw-btn" id="btnLongPwr"></button>
+<button type="button" class="wb-hw-btn" id="btnOpenShade"></button>
+<button type="button" class="wb-hw-btn" id="btnNavBack"></button>
+</div>
+</section>
+<aside class="wb-panel" aria-labelledby="secNavTitle">
+<section class="wb-section">
+<div class="wb-sec-hdr">
+<h2 id="secNavTitle">全视图直达导航</h2>
+<span class="wb-badge" id="activeViewBadge">home</span>
+</div>
+<div class="wb-nav-groups" id="viewNavGroups"></div>
+</section>
+<section class="wb-section">
+<div class="wb-sec-hdr">
+<h2 id="secInspectTitle">运行态快照检视器</h2>
+</div>
+<dl class="wb-kv-list" id="inspectorList"></dl>
+</section>
+</aside>
+</main>
+</div>
+<script src="./screen.min.js"></script>
+</body>
+</html>
