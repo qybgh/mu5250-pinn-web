@@ -1,21 +1,109 @@
-# PINN Design System & Responsive Console Architecture (Layer 3)
+# OpenWrt · PINN 纯前端视觉与交互设计规范
 
-## 1. Single-Source Design Tokens
+本文档定义 **OpenWrt · PINN** 在 **响应式 Web 控制台（6+3 路由）** 与 **`320×480` 拟真机身小屏交互工坊（`./screen/`）** 上的产品设计原则、Liquid Glass 光学材质体系、信息架构、前端交互与异常状态反馈准则，以及隐私与无障碍边界。
 
-- **Source of Truth**: `design/tokens.json` and `design/web/material.css`
-- **Three Orthogonal Axes**:
-  - **Themes**: `light` / `dark`
-  - **Surface Materials**: Material A (Frosted Glass), Material B (Crisp Card), Material C (Solid High-Contrast)
-  - **Accent Palettes**: 4 semantic palettes (Graphite default + Emerald / Amber / Ocean)
-- **Zero-Drift Typography**: Self-hosted `JetBrains Mono` (`OFL-1.1`) and system UI stacks with zero external CDN requests.
+---
 
-## 2. 3×12 Information Architecture & 36 Anchors
+## 一、产品设计原则
 
-1. **Connectivity (组 1)**: `#overview`, `#sim` (`#sim-apn`, `#data`, `#usage`, `#roaming`), `#tuning` (`#bands`, `#mode`, `#hst`, `#neighbors`), `#wifi` (`#main`, `#clients`, `#wisp`, `#access`), `#comms` (`#sms`, `#calls`, `#voicemail`, `#forwarding`, `#sip`)
-2. **Routing & Device (组 2)**: `#lan`, `#ipv6`, `#multiwan`, `#firewall`, `#forward`, `#qos`, `#tasks`, `#recovery`, `#device` (`#power`, `#usb`, `#screen`, `#perf`)
-3. **System & Plugins (组 3)**: `#maintenance` (`#update`, `#boot`, `#speedtest`, `#diagnostics`, `#time`, `#backup`), `#plugins` (`#store`, `#installed`, `#sources`), `#settings` (`#appearance`, `#account`)
+1. **真实状态反馈、绝不伪造结果**：界面呈现的所有开关状态、信号指标、工作模式与设备参数均以最新确认快照为准；当数据陈旧或连接中断时以清晰的视觉态标注，绝不补零或伪造成功。
+2. **零框架、零外链、零常驻渲染循环**：Web 控制台采用纯原生 HTML / CSS / ES 模块构建，不引入外部 CDN；等宽数值统一使用自托管 `JetBrains Mono`（`tabular-nums`）；背景壁纸仅在主题切换时静态渲染，**无常驻 `requestAnimationFrame` 循环**，页面隐藏时暂停轮询。
+3. **双端同源美学**：Web 控制台与 `320×480` 拟真机身小屏共享同一套三光学材质、五款雕塑壁纸、语义色阶与品牌标识，确保桌面、手机与机身小屏之间体验连贯一致。
+4. **默认脱敏与防误触克制**：敏感字段默认遮蔽并在显隐后 **15 秒自动擦除**；可能引起断连或重置的操作提供清晰的前后对比确认窗，不以无意义的全局倒计时打断正常操作。
 
-## 3. Standalone Demo Mode Isolation
+---
 
-- `web/mock/mock-adapter.js` exists **only** in the static interactive demo distribution (`dist/`) and never ships into hardware rootfs images.
-- In demo mode, API calls to `/cgi-bin/u60-api` and `/cgi-bin/luci/` are answered cleanly in-browser using synthetic redacted telemetry, while the `#screen` configurator embeds the live relative `./screen/index.html` `320×480` simulator.
+## 二、Liquid Glass 光学设计系统（`web/js/optics.js`）
+
+### 1. 三套光学材质 × 五款雕塑壁纸
+- **三套光学材质**：
+  - **Liquid Glass（液态玻璃）**：通透折射边缘与清冽高光，默认主材质；
+  - **Frosted Silk（柔雾丝绒）**：柔和漫反射磨砂表面，降低背景视觉干扰，适合长时间阅读参数；
+  - **Prism Ultra（棱镜仪表）**：更高对比度与清晰边缘层次，突出数据仪表质感。
+- **五款雕塑多瓣壁纸（与小屏同源）**：
+  - `Glacier`（冰川丝绸）、`Amber`（琥珀暮丘）、`Obsidian`（曜石月晕）、`Crimson`（极夜绯红）、`Mist`（晨雾云瓷），每款均针对深浅极性分别调校色彩与对比度。
+- **极性与无障碍**：
+  - 支持 **深色 / 浅色 / 跟随系统** 三态极性切换；
+  - 提供 **「减少透明度」** 开关，一键切换至高对比实色表面并关闭折射与背景模糊，兼顾无障碍阅读与低功耗浏览。
+
+### 2. Chromium SVG 凸倒角光学折射 + CSS Specular 渐进增强
+- **Chromium 内核（`svg-sdf` 模式）**：运行时按需生成连续曲率凸倒角（Squircle）光学位移滤镜（SVG `<feDisplacementMap>`），叠加至 `backdrop-filter: url(#pinn-lens-*)`：
+  - **中心内容区严格保持中性值 `(128, 128)`**，确保卡片内部文字、数字与图标 **0% 畸变**；
+  - **边缘倒角带**施加细微 R/G/B 通道色散（`±1.2px`）与指针响应高光（`--mx` / `--my`），呈现通透的玻璃透镜边缘折射效果。
+- **Safari / Firefox 等内核（`css-specular` 模式）**：自动平滑降级为多层 CSS Fresnel 镜面高光与 `backdrop-filter: blur()` 磨砂玻璃，保持一致的层级对比度与视觉质感。
+- **减少透明度模式（`reduced-transparency`）**：跳过一切位移滤镜与背景模糊，直接渲染纯实色高对比面板。
+
+---
+
+## 三、6+3 信息架构与桌面/移动响应式布局规则
+
+### 1. 6+3 路由体系（共 9 个页面）
+- **核心管理（6）**：
+  - `#overview`（概览）：实时信号与载波态势、上下行速率、流量配额、电量温控状态与在线终端摘要；
+  - `#cellular`（蜂窝网络）：5G-A / 5G+ / 4G+ 信号与载波信息、频段/小区锁定、手动选网、双卡切换；
+  - `#network`（网络优化）：全速吞吐 / 智能自动 / 低延迟三模式与实时状态切换、链路质量与延迟波动监测；
+  - `#wifi`（无线网络）：2.4G / 5G / 访客多频管理、多频合一、扫码连网二维码、NFC 一碰连、地区与高级参数；
+  - `#clients`（客户端管理）：在线/离线设备列表、流量统计、访问控制与设备备注；
+  - `#messages`（短信管理）：短信收发、满箱提醒与归档、消息转发配置（Webhook / Bark / 企微 / 飞书 / Telegram）。
+- **系统设置（3）**：
+  - `#device`（设备与电源）：直供电、反向充电、USB 模式、性能与温控均衡、小屏锁设置与安全重启/关机；
+  - `#theme`（外观主题）：实时光学预览台、三材质 × 五壁纸可视化选择、深浅/跟随系统极性、减少透明度与中英语言切换；
+  - `#maintenance`（维护与关于）：动态品牌铭牌与更新日志、系统自检视图、界面模式切换、安全连接指引与脱敏诊断导出。
+
+### 2. 桌面与移动端响应式规则
+- **桌面端（`> 900px`）**：左侧固定玻璃侧栏承载 6+3 分组导航与设备状态摘要，主内容区采用自适应多列 Bento 卡片网格。
+- **移动端（`≤ 900px`）**：隐藏常驻侧栏，顶部提供完整分组抽屉导航；窄屏下多列卡片自动收敛为单列并确保 **零横向溢出**，所有可点击控件保持 **`≥ 44×44 CSS px`** 触控热区。
+- **无障碍与键盘闭环**：弹窗与抽屉支持 `Esc` 关闭、明确焦点指示与高对比度文本层级；所有用户可见标题、型号与版本文案均从运行态数据动态呈现，不在前端模板中硬编码特定设备型号或版本号。
+
+---
+
+## 四、前端交互与异常状态反馈准则
+
+### 1. 并发冲突提示
+- 当多终端或多标签页同时修改配置、远端状态已发生变化时，前端检测到状态冲突后立即给出醒目提示，阻止继续盲目覆盖，并引导用户一键刷新最新状态后再确认提交。
+
+### 2. 断连重连与未知结果核对流程
+```mermaid
+stateDiagram-v2
+  [*] --> Idle
+  Idle --> Submitting: 提交设置变更
+  Submitting --> Confirmed: 收到明确成功反馈
+  Submitting --> Failed: 收到明确失败反馈
+  Submitting --> PendingCheck: 网络切换 / 超时 / 链路中断
+  PendingCheck --> Reconciling: 连接恢复后仅执行只读状态核对
+  Reconciling --> Confirmed: 核对确认已生效
+  Reconciling --> Failed: 核对确认未生效
+  Reconciling --> PendingCheck: 仍离线或连接中 (自动定时复核)
+  Confirmed --> Idle
+  Failed --> Idle
+```
+- 当修改无线参数或网络切换导致响应超时、链路中断时，前端展示「连接中断 / 等待状态核对」提示条；**恢复连接后仅执行只读状态刷新以确认最终结果，严禁自动盲目重发原始写请求**。
+
+### 3. 15 秒敏感信息自动擦除
+- 对 Wi-Fi 密码、客户端完整 MAC、蜂窝与设备识别码等敏感字段默认执行脱敏遮蔽；
+- 用户主动点击查看后启动 **15 秒自动倒计时**，倒计时结束、切换页面路由或浏览器标签页失焦时立即重新遮蔽，防止日常录屏或截屏意外泄露隐私。
+
+---
+
+## 五、`320×480` 拟真机身小屏交互体验规范（`./screen/`）
+
+独立体验页 `./screen/` 为 `320×480` 便携触控屏提供高拟真浏览器交互工坊，还原真实掌上操控节奏：
+
+1. **立体机身外壳与物理侧边电源键**：
+   - 外围包裹高拟真设备立体外壳与侧边物理电源按键；
+   - **短按电源键**切换亮屏/息屏状态，**长按电源键**唤出电源操作菜单（重启 / 关机 / 取消）。
+2. **30+ 视图体系与顺滑触控手势**：
+   - **左右滑动**切换主功能屏（首屏状态仪表 / 快捷控制面板 / 通知与工具）；
+   - **顶栏下拉**唤出快捷控制中心，**左缘右滑**平滑返回上一级视图；
+   - 点击模块卡片进入蜂窝详情、无线二维码、客户端、短信、电源与主题等 **30+ 独立交互视图**。
+3. **双端同源视觉语言**：
+   - 完整同步 Web 端的 `Liquid Glass` / `Frosted Silk` / `Prism Ultra` 三材质、五款雕塑壁纸与深浅极性，并在紧凑屏幕内保持锐利的文字与二维码可扫描性。
+4. **锁屏安全交互边界**：
+   - 启用 4 位 PIN 锁屏后，锁屏态严格禁止下拉控制中心与侧滑绕过，仅放行预设的失物招领二维码视图，兼顾便携安全与应急联系需求。
+
+---
+
+## 六、静态演示沙盒与构建验收边界
+
+- **独立演示壳层隔离**：`demo/demo-shell.js` 仅在构建静态体验站（`scripts/build-demo.mjs` → `dist/`）时注入，提供默认免登直进与 **10 种合成脱敏场景**（`5G-A`、`5G+ (SA)`、`4G+`、`EN-DC 双连接`、`弱网`、`满箱短信`、`无 SIM`、`原厂界面提示`、`冲突态`、`离线态`）的本地交互模拟。
+- **零依赖压缩与自动化校验**：构建阶段通过 `scripts/minify-bundle.mjs` 完成 JS/CSS 压缩与打包，由 `scripts/verify-demo.mjs` 自动验证资源完整性、相对路径、脱敏规范与渲染合规门禁。
