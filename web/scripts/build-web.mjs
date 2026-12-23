@@ -112,6 +112,62 @@ function validateFile(rel, full) {
   return errors;
 }
 
+const BOOT_THEME_REL = "js/boot-theme.js";
+const BOOT_THEME_MAX_BYTES = 500;
+
+function validateBootTheme(webRoot, html, stageLabel) {
+  const errors = [];
+  const bootPath = path.join(webRoot, BOOT_THEME_REL);
+  if (!fs.existsSync(bootPath)) {
+    errors.push(`${BOOT_THEME_REL}: missing required first-paint theme bootstrap script`);
+    return errors;
+  }
+  const size = fs.statSync(bootPath).size;
+  if (size >= BOOT_THEME_MAX_BYTES) {
+    errors.push(`${BOOT_THEME_REL}: size ${size} bytes must be strictly < ${BOOT_THEME_MAX_BYTES} bytes`);
+  }
+
+  const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+  const bodyMatch = html.match(/<body\b[^>]*>([\s\S]*?)<\/body>/i);
+  if (!headMatch || !bodyMatch) {
+    errors.push(`${stageLabel}: missing <head> or <body>`);
+    return errors;
+  }
+  const head = headMatch[1];
+  const body = bodyMatch[1];
+
+  const bootScriptRe = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  const headBootScripts = [];
+  for (const m of head.matchAll(bootScriptRe)) {
+    if (m[1].includes(BOOT_THEME_REL)) headBootScripts.push(m);
+  }
+  if (headBootScripts.length !== 1) {
+    errors.push(`${stageLabel}: <head> must include exactly 1 standalone ${BOOT_THEME_REL} <script> (found ${headBootScripts.length})`);
+  } else {
+    const [fullTag, attrs, scriptBody] = headBootScripts[0];
+    if (scriptBody.trim()) {
+      errors.push(`${stageLabel}: ${BOOT_THEME_REL} <script> must have empty tag body`);
+    }
+    if (/\b(?:defer|async)\b/i.test(attrs)) {
+      errors.push(`${stageLabel}: ${BOOT_THEME_REL} <script> in <head> must be synchronous (no defer/async)`);
+    }
+    const expectedSrc = stageLabel === "dist/index.html"
+      ? /\bsrc=["']\.\/js\/boot-theme\.js\?v=[0-9a-f]{8}["']/
+      : /\bsrc=["']\.\/js\/boot-theme\.js["']/;
+    if (!expectedSrc.test(attrs)) {
+      errors.push(`${stageLabel}: unexpected ${BOOT_THEME_REL} script src attribute: ${fullTag}`);
+    }
+    const firstCssIdx = head.search(/<link\b[^>]*rel=["']stylesheet["']/i);
+    if (firstCssIdx !== -1 && headBootScripts[0].index > firstCssIdx) {
+      errors.push(`${stageLabel}: ${BOOT_THEME_REL} must appear before stylesheets in <head>`);
+    }
+  }
+  if (body.includes(BOOT_THEME_REL)) {
+    errors.push(`${stageLabel}: ${BOOT_THEME_REL} must not be duplicated in <body>`);
+  }
+  return errors;
+}
+
 function main() {
   const { outDir } = parseArgs(process.argv.slice(2));
   const files = walkFiles(WEB_ROOT);
@@ -120,6 +176,8 @@ function main() {
   for (const f of files) {
     allErrors.push(...validateFile(f.rel, f.full));
   }
+  const sourceHtml = fs.readFileSync(path.join(WEB_ROOT, "index.html"), "utf8");
+  allErrors.push(...validateBootTheme(WEB_ROOT, sourceHtml, "index.html"));
 
   if (allErrors.length > 0) {
     console.error("[build-web] FAIL:");
@@ -147,8 +205,7 @@ function main() {
   for (const { rel, full } of files) {
     if (rel !== "index.html") stage(rel, fs.readFileSync(full));
   }
-  const html = fs.readFileSync(path.join(WEB_ROOT, "index.html"), "utf8");
-  const rewritten = html.replace(/<(link|script)\b[^>]*>/gi, (tag, name) => {
+  const rewritten = sourceHtml.replace(/<(link|script)\b[^>]*>/gi, (tag, name) => {
     const attr = name.toLowerCase() === "link" ? "href" : "src";
     return tag.replace(/(\s(href|src)\s*=\s*)(["'])\.\/([^"'?#]*)(?:\?v=[^"'#]*)?(#[^"']*)?\3/gi,
       (match, prefix, key, quote, rel, fragment = "") => {
@@ -161,6 +218,12 @@ function main() {
         return prefix + quote + "./" + rel + "?v=" + version + fragment + quote;
       });
   });
+  const outErrors = validateBootTheme(WEB_ROOT, rewritten, "dist/index.html");
+  if (outErrors.length > 0) {
+    console.error("[build-web] FAIL:");
+    for (const e of outErrors) console.error(`  - ${e}`);
+    process.exit(1);
+  }
   stage("index.html", Buffer.from(rewritten));
   manifestEntries.sort((a, b) => a.path.localeCompare(b.path));
 

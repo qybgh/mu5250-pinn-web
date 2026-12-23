@@ -35,6 +35,12 @@
 
   /* Dark Default Tokens (Glacier / Liquid) */
   --bg-base: #0b1020;
+  --wallpaper-fallback-bg:
+    radial-gradient(60% 44% at 84% 14%, rgba(166, 198, 246, 0.52) 0%, transparent 72%),
+    radial-gradient(54% 42% at 12% 24%, rgba(114, 160, 232, 0.36) 0%, transparent 70%),
+    radial-gradient(64% 48% at 14% 74%, rgba(62, 102, 184, 0.52) 0%, transparent 74%),
+    radial-gradient(50% 38% at 90% 88%, rgba(104, 136, 206, 0.30) 0%, transparent 70%),
+    linear-gradient(155deg, #0c1326 0%, #122040 50%, #080c18 100%);
   --text-primary: #f5f6fa;
   --text-secondary: #c6d0e2;
   --text-muted: #909cb2;
@@ -125,6 +131,11 @@
 /* ---- Wallpaper-Tinted Dark Secondary Text Harmony (gfx.js parity) ---- */
 html[data-polarity="dark"][data-wallpaper="amber"] {
   --bg-base: #140c08;
+  --wallpaper-fallback-bg:
+    radial-gradient(58% 42% at 78% 18%, rgba(224, 156, 92, 0.48) 0%, transparent 72%),
+    radial-gradient(64% 48% at 12% 76%, rgba(146, 78, 38, 0.48) 0%, transparent 74%),
+    radial-gradient(52% 38% at 88% 90%, rgba(182, 116, 62, 0.26) 0%, transparent 70%),
+    linear-gradient(155deg, #140c08 0%, #26160d 50%, #0c0705 100%);
   --text-secondary: #decec0;
   --text-muted: #a89688;
   --optic-rim-back: rgba(244, 186, 122, 0.28);
@@ -135,6 +146,11 @@ html[data-polarity="dark"][data-wallpaper="amber"] {
 }
 html[data-polarity="dark"][data-wallpaper="obsidian"] {
   --bg-base: #060608;
+  --wallpaper-fallback-bg:
+    radial-gradient(54% 38% at 82% 18%, rgba(184, 190, 204, 0.28) 0%, transparent 72%),
+    radial-gradient(60% 46% at 16% 78%, rgba(104, 110, 126, 0.28) 0%, transparent 74%),
+    radial-gradient(46% 36% at 88% 86%, rgba(118, 124, 140, 0.18) 0%, transparent 70%),
+    linear-gradient(155deg, #060608 0%, #14161b 50%, #050507 100%);
   --text-secondary: #c2c6d0;
   --text-muted: #8c909c;
   --optic-rim-back: rgba(214, 218, 228, 0.22);
@@ -145,6 +161,11 @@ html[data-polarity="dark"][data-wallpaper="obsidian"] {
 }
 html[data-polarity="dark"][data-wallpaper="crimson"] {
   --bg-base: #12060b;
+  --wallpaper-fallback-bg:
+    radial-gradient(56% 40% at 80% 18%, rgba(210, 106, 112, 0.44) 0%, transparent 72%),
+    radial-gradient(62% 48% at 14% 78%, rgba(110, 30, 56, 0.50) 0%, transparent 74%),
+    radial-gradient(50% 38% at 86% 88%, rgba(172, 84, 76, 0.26) 0%, transparent 70%),
+    linear-gradient(155deg, #12060b 0%, #240c16 50%, #090407 100%);
   --text-secondary: #e0c6cc;
   --text-muted: #aa9098;
   --optic-rim-back: rgba(238, 142, 138, 0.26);
@@ -155,6 +176,11 @@ html[data-polarity="dark"][data-wallpaper="crimson"] {
 }
 html[data-polarity="dark"][data-wallpaper="mist"] {
   --bg-base: #121a22;
+  --wallpaper-fallback-bg:
+    radial-gradient(60% 42% at 78% 16%, rgba(146, 168, 186, 0.38) 0%, transparent 72%),
+    radial-gradient(64% 48% at 16% 80%, rgba(106, 122, 136, 0.40) 0%, transparent 74%),
+    radial-gradient(48% 36% at 86% 84%, rgba(116, 136, 148, 0.24) 0%, transparent 70%),
+    linear-gradient(155deg, #121a22 0%, #1f2b36 50%, #0e141a 100%);
   --text-secondary: #c8d4de;
   --text-muted: #92a0ae;
   --optic-rim-back: rgba(178, 198, 212, 0.26);
@@ -168,6 +194,11 @@ html[data-polarity="dark"][data-wallpaper="mist"] {
 html[data-polarity="light"] {
   color-scheme: light;
   --bg-base: #dceaf8;
+  --wallpaper-fallback-bg:
+    radial-gradient(60% 42% at 82% 16%, rgba(168, 204, 245, 0.56) 0%, transparent 72%),
+    radial-gradient(64% 48% at 14% 74%, rgba(180, 212, 244, 0.50) 0%, transparent 74%),
+    radial-gradient(48% 38% at 54% 48%, rgba(252, 254, 255, 0.50) 0%, transparent 70%),
+    linear-gradient(155deg, #dceaf8 0%, #ecf4fc 50%, #d6e4f4 100%);
   --text-primary: #12141a;
   --text-secondary: #404756;
   --text-muted: #626b7c;
@@ -244,10 +275,38 @@ html[data-polarity="light"] {
   --scrollbar-thumb-hover: rgba(18, 22, 34, 0.34);
 }
 
-html[data-polarity="light"][data-wallpaper="amber"] { --bg-base: #f6ece0; }
-html[data-polarity="light"][data-wallpaper="obsidian"] { --bg-base: #e5e8ee; }
-html[data-polarity="light"][data-wallpaper="crimson"] { --bg-base: #f5e6eb; }
-html[data-polarity="light"][data-wallpaper="mist"] { --bg-base: #e8eef6; }
+html[data-polarity="light"][data-wallpaper="amber"] {
+  --bg-base: #f6ece0;
+  --wallpaper-fallback-bg:
+    radial-gradient(60% 42% at 80% 16%, rgba(246, 210, 172, 0.56) 0%, transparent 72%),
+    radial-gradient(64% 48% at 14% 78%, rgba(240, 204, 170, 0.50) 0%, transparent 74%),
+    radial-gradient(48% 38% at 52% 48%, rgba(255, 250, 244, 0.48) 0%, transparent 70%),
+    linear-gradient(155deg, #f6ece0 0%, #fbf4ec 50%, #f1e3d3 100%);
+}
+html[data-polarity="light"][data-wallpaper="obsidian"] {
+  --bg-base: #e5e8ee;
+  --wallpaper-fallback-bg:
+    radial-gradient(58% 40% at 82% 18%, rgba(204, 210, 224, 0.52) 0%, transparent 72%),
+    radial-gradient(62% 48% at 16% 76%, rgba(196, 204, 218, 0.48) 0%, transparent 74%),
+    radial-gradient(48% 38% at 50% 46%, rgba(252, 253, 255, 0.50) 0%, transparent 70%),
+    linear-gradient(155deg, #e5e8ee 0%, #eff1f5 50%, #dde1e8 100%);
+}
+html[data-polarity="light"][data-wallpaper="crimson"] {
+  --bg-base: #f5e6eb;
+  --wallpaper-fallback-bg:
+    radial-gradient(58% 42% at 80% 16%, rgba(242, 194, 204, 0.54) 0%, transparent 72%),
+    radial-gradient(64% 48% at 14% 80%, rgba(236, 190, 206, 0.50) 0%, transparent 74%),
+    radial-gradient(48% 38% at 52% 48%, rgba(255, 248, 250, 0.48) 0%, transparent 70%),
+    linear-gradient(155deg, #f5e6eb 0%, #faf0f3 50%, #efdce3 100%);
+}
+html[data-polarity="light"][data-wallpaper="mist"] {
+  --bg-base: #e8eef6;
+  --wallpaper-fallback-bg:
+    radial-gradient(60% 42% at 84% 14%, rgba(178, 208, 245, 0.56) 0%, transparent 72%),
+    radial-gradient(64% 48% at 12% 82%, rgba(246, 212, 196, 0.54) 0%, transparent 74%),
+    radial-gradient(50% 40% at 56% 52%, rgba(255, 255, 255, 0.50) 0%, transparent 70%),
+    linear-gradient(155deg, #e8eef6 0%, #f4f2f1 50%, #e6eaf2 100%);
+}
 
 /* ---- Material 2: Silk (Velvet Frost — screen v8 Silk parity) ---- */
 html[data-material="silk"] {

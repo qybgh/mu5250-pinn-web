@@ -37,6 +37,22 @@
   let lastActivityTs = Date.now();
   let mountedShell = null;
   let renderedSignature = null;
+  let backdropSyncRafId = 0;
+
+  function scheduleFirstFrameBackdropSync() {
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame : window.requestAnimationFrame;
+    if (typeof raf !== "function") return;
+    const caf = typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : window.cancelAnimationFrame;
+    if (backdropSyncRafId && typeof caf === "function") {
+      caf(backdropSyncRafId);
+    }
+    let handle = 0;
+    handle = raf(() => {
+      if (backdropSyncRafId === handle) backdropSyncRafId = 0;
+      Optics.paintBackdrop?.();
+    });
+    backdropSyncRafId = handle || 0;
+  }
 
   function parseRouteFromHash() {
     const raw = (window.location.hash || "").replace(/^#\/?/, "").split("?")[0].trim();
@@ -134,6 +150,7 @@
     ]);
 
     rootEl.appendChild(el("main", { className: "login-stage" }, card));
+    scheduleFirstFrameBackdropSync();
   }
 
   let wasAuthenticated = false;
@@ -455,6 +472,7 @@
     const mainCol = el("div", { className: "main-col" }, [topbar, pageMount]);
     rootEl.append(drawerBackdrop, el("div", { className: "app-shell" }, [sidebar, mainCol]));
     document.title = `${t(curRouteObj.labelKey)} · ${t("app.name")}`;
+    scheduleFirstFrameBackdropSync();
     requestAnimationFrame(() => Optics.syncSegmentedThumbs(rootEl, { smooth: false }));
     mountedShell = { route, pageMount, markDirty, updateShell, structure: shellStructure(state) };
     return rendered;
@@ -682,7 +700,36 @@
       });
 
       if (!Icons || !UI) throw new Error("Missing UI dependencies");
-      await Api.bootstrapAuth();
+      let bootWaitTimer = null;
+      let bootLoadingEl = null;
+      const bootRoot = document.getElementById?.("app");
+      if (bootRoot && typeof setTimeout === "function") {
+        bootWaitTimer = setTimeout(() => {
+          bootWaitTimer = null;
+          if (!bootRoot || bootLoadingEl) return;
+          bootLoadingEl = UI.el("div", {
+            className: "pinn-boot-loading",
+            role: "status",
+            "aria-live": "polite",
+            "data-pinn-boot-loading": "true",
+          }, [
+            UI.el("span", { className: "pinn-boot-spinner", "aria-hidden": "true" }),
+          ]);
+          bootRoot.appendChild(bootLoadingEl);
+        }, 120);
+      }
+      try {
+        await Api.bootstrapAuth();
+      } finally {
+        if (bootWaitTimer !== null && typeof clearTimeout === "function") {
+          clearTimeout(bootWaitTimer);
+          bootWaitTimer = null;
+        }
+        if (bootLoadingEl) {
+          bootLoadingEl.remove?.();
+          bootLoadingEl = null;
+        }
+      }
       wasAuthenticated = Api.getState().authenticated;
       render();
       Api.subscribe(trackNotice);

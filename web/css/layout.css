@@ -5,6 +5,17 @@
  * Mobile (<= 920px): Slide-over Liquid Glass drawer + single-column cards; NO bottom tab bar.
  */
 
+.app-root {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+}
+
+.modal-root {
+  position: relative;
+  z-index: 80;
+}
+
 .app-shell {
   display: flex;
   min-height: 100vh;

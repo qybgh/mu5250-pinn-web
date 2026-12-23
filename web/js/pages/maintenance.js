@@ -18,13 +18,181 @@
   "use strict";
 
   let updateState = "idle"; // idle | checking | up_to_date | update_available | offline | error
+  let updateErrorCode = "";
   let updateData = null;
+  let otaData = null;
+  let otaBusy = false;
+  let otaPollTimer = null;
+  let otaPollMount = null;
+  let otaHashHooked = false;
+  let pollInFlight = false;
+  let pollEpoch = 0;
+  let pollErrorStreak = 0;
+  let pollHalted = false;
+  let manualRecheckAt = 0;
+  let lastSnapUpdateCache = null;
+  let lastSnapOta = null;
   let changelogCache = null;
   let changelogLoading = false;
   let doctorResult = null;
   let diagL1Result = null;
   let archive = null;
   let diagBusy = "";
+
+  const OTA_STAGE_ALIAS = {
+    idle: "idle",
+    request: "request",
+    requesting: "request",
+    manifest: "manifest",
+    download: "download",
+    downloading: "download",
+    decrypt: "decrypt",
+    decrypting: "decrypt",
+    verify: "verify",
+    verifying: "verify",
+    extract: "extract",
+    extracting: "extract",
+    stage: "stage",
+    staging: "stage",
+    staged: "staged",
+    failed: "failed",
+  };
+
+  function otaStageText(stage, t) {
+    const norm = OTA_STAGE_ALIAS[String(stage || "request")];
+    return t(norm ? `maint.otaStage.${norm}` : "maint.otaStage.unknown");
+  }
+
+  function normalizeOtaState(raw, m) {
+    const ota = (raw && typeof raw === "object") ? raw : { state: "idle", stage: "idle", percent: 0 };
+    if (ota.state === "staged") {
+      const sameActive = Boolean(ota.pending_release && m && m.active_release && ota.pending_release === m.active_release);
+      if (sameActive || ota.reboot_required === false) {
+        return {
+          ...ota,
+          state: "idle",
+          stage: "idle",
+          percent: 0,
+          reboot_required: false,
+        };
+      }
+    }
+    return ota;
+  }
+
+  function isRecheckedOverFailed(ota, uc) {
+    if (!ota || ota.state !== "failed") return false;
+    if (!uc || uc.status !== "update_available" || uc.installer_required) return false;
+    if (manualRecheckAt > 0) return true;
+    const otaTs = Number(ota.updated_at) || 0;
+    const chkTs = Number(uc.checked_at) || 0;
+    return otaTs > 0 && chkTs > otaTs && ota.error !== "rollback";
+  }
+
+  function effectiveInstallerRequired(ota, uc) {
+    if (isRecheckedOverFailed(ota, uc)) return Boolean(uc && uc.installer_required);
+    return Boolean((uc && uc.installer_required) || (ota && ota.installer_required));
+  }
+
+  function stopOtaPoll() {
+    if (otaPollTimer !== null) {
+      clearInterval(otaPollTimer);
+      otaPollTimer = null;
+    }
+    pollEpoch += 1;
+    pollInFlight = false;
+    pollErrorStreak = 0;
+    otaPollMount = null;
+  }
+
+  function ensureHashCleanup() {
+    if (otaHashHooked || typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    otaHashHooked = true;
+    window.addEventListener("hashchange", () => {
+      if (window.location && window.location.hash && window.location.hash !== "#maintenance") {
+        stopOtaPoll();
+      }
+    });
+  }
+
+  function startOtaPoll(mountEl, ctx, Api, toast, t) {
+    ensureHashCleanup();
+    otaPollMount = mountEl;
+    if (otaPollTimer !== null) return;
+    const myEpoch = pollEpoch;
+    otaPollTimer = setInterval(async () => {
+      if (myEpoch !== pollEpoch) {
+        stopOtaPoll();
+        return;
+      }
+      const leftHash = typeof window !== "undefined" && window.location && window.location.hash &&
+        window.location.hash !== "#maintenance";
+      const detached = otaPollMount && otaPollMount.isConnected === false;
+      const st = Api.getState ? Api.getState() : null;
+      const unauthed = Boolean(st && st.authenticated === false);
+      if (leftHash || detached || unauthed) {
+        stopOtaPoll();
+        return;
+      }
+      if (pollInFlight) return;
+      pollInFlight = true;
+      try {
+        const res = await Api.rpcRead("maintenance.ota_status", {});
+        const leftHashAfter = typeof window !== "undefined" && window.location && window.location.hash &&
+          window.location.hash !== "#maintenance";
+        const detachedAfter = otaPollMount && otaPollMount.isConnected === false;
+        const stAfter = Api.getState ? Api.getState() : null;
+        const unauthedAfter = Boolean(stAfter && stAfter.authenticated === false);
+        if (myEpoch !== pollEpoch || leftHashAfter || detachedAfter || unauthedAfter) {
+          stopOtaPoll();
+          return;
+        }
+        if (res && res.ok && res.data && typeof res.data === "object") {
+          pollErrorStreak = 0;
+          const next = res.data;
+          const curTs = Number(otaData && otaData.updated_at) || 0;
+          const nextTs = Number(next.updated_at) || 0;
+          if (curTs > 0 && nextTs > 0 && nextTs < curTs) return;
+          otaData = next;
+          if (next.state !== "running") stopOtaPoll();
+          ctx.rerender();
+        } else {
+          pollErrorStreak += 1;
+          const fatal = res && (res.error === "agent_unavailable" || res.error === "offline" || res.error === "unauthorized");
+          if (fatal || pollErrorStreak >= 3) {
+            pollHalted = true;
+            stopOtaPoll();
+            if (toast && t) toast(t("maint.otaPollError"), "warn");
+            ctx.rerender();
+          }
+        }
+      } catch (_err) {
+        if (myEpoch !== pollEpoch) return;
+        pollErrorStreak += 1;
+        if (pollErrorStreak >= 3) {
+          pollHalted = true;
+          stopOtaPoll();
+          if (toast && t) toast(t("maint.otaPollError"), "warn");
+          ctx.rerender();
+        }
+      } finally {
+        if (myEpoch === pollEpoch) pollInFlight = false;
+      }
+    }, 1000);
+  }
+
+  function resetState() {
+    stopOtaPoll();
+    pollHalted = false;
+    manualRecheckAt = 0;
+    updateState = "idle";
+    updateErrorCode = "";
+    updateData = null;
+    otaData = null;
+    otaBusy = false;
+    lastSnapUpdateCache = null;
+    lastSnapOta = null;
+  }
 
   function evaluateDoctorRows(doc, t) {
     const ch = (doc && doc.checks && typeof doc.checks === "object" && !Array.isArray(doc.checks))
@@ -72,10 +240,27 @@
       });
     }
 
-    // Sync cached update status on first visit
-    if (updateState === "idle" && m.update_cache && m.update_cache.status && m.update_cache.status !== "idle") {
-      updateState = m.update_cache.status;
-      updateData = m.update_cache;
+    // Sync cached update & OTA status from incoming snapshot
+    if (m.update_cache && m.update_cache !== lastSnapUpdateCache) {
+      lastSnapUpdateCache = m.update_cache;
+      if (updateState !== "checking") {
+        updateErrorCode = m.update_cache.error || "";
+        if (m.update_cache.status && m.update_cache.status !== "idle") {
+          updateState = m.update_cache.status;
+          updateData = m.update_cache;
+        } else {
+          updateState = "idle";
+          updateData = m.update_cache;
+        }
+      }
+    }
+    if (m.ota && m.ota !== lastSnapOta) {
+      lastSnapOta = m.ota;
+      pollHalted = false;
+      if (m.ota.state === "failed") manualRecheckAt = 0;
+      if (!(otaPollTimer !== null && m.ota.state === "idle" && otaData && otaData.state === "running")) {
+        otaData = m.ota;
+      }
     }
 
     const chKey = m.release_channel === "beta" ? "app.channel.beta"
@@ -107,27 +292,205 @@
     ]);
     rootEl.appendChild(aboutPanel);
 
-    // 2. Check Update (6-state flow) + Offline Changelog
+    // 2. Check Update (6-state flow) + Encrypted OTA Upgrade + Offline Changelog
+    const rawOta = otaData || m.ota || { state: "idle", stage: "idle", percent: 0 };
+    const ota = normalizeOtaState(rawOta, m);
+    const recheckedFresh = isRecheckedOverFailed(ota, updateData);
+    const otaState = recheckedFresh ? "idle" : (ota.state || "idle");
+
+    function openInstallConfirm() {
+      const frozenVersion = (updateData && updateData.latest_version) || "";
+      confirmModal({
+        title: t("maint.otaConfirmTitle"),
+        message: t("maint.otaConfirmBody"),
+        confirmLabel: t("maint.otaInstallBtn"),
+        onConfirm: async () => {
+          if (otaBusy) return;
+          // T3-P1-05: re-validate latest snapshot/cache state & frozen version at confirm time
+          const curApiSnap = (Api.getState && Api.getState().snapshot) || null;
+          const latestM = (curApiSnap && curApiSnap.maintenance) || m || {};
+          const latestUc = (updateData && Number(updateData.checked_at || 0) >= Number((latestM.update_cache && latestM.update_cache.checked_at) || 0))
+            ? updateData
+            : (latestM.update_cache || updateData || {});
+          const latestOta = normalizeOtaState(otaData || latestM.ota, latestM);
+          if (latestOta.state === "running" || latestOta.state === "staged") {
+            toast(I18n.errText("busy"), "warn");
+            ctx.rerender();
+            return;
+          }
+          if (effectiveInstallerRequired(latestOta, latestUc)) {
+            toast(I18n.errText("installer_required"), "warn");
+            ctx.rerender();
+            return;
+          }
+          if (latestUc.status !== "update_available" && latestOta.state !== "failed") {
+            toast(I18n.errText("ota_not_available"), "warn");
+            ctx.rerender();
+            return;
+          }
+          if (frozenVersion && latestUc.latest_version && latestUc.latest_version !== frozenVersion) {
+            toast(I18n.errText("rev_mismatch"), "warn");
+            ctx.rerender();
+            return;
+          }
+          otaBusy = true;
+          pollHalted = false;
+          manualRecheckAt = 0;
+          stopOtaPoll();
+          ctx.rerender();
+          try {
+            const res = await Api.rpcMutate("maintenance.install_update", { confirm: true });
+            const payload = (res && res.ok && res.data)
+              ? ((res.data.ota && typeof res.data.ota === "object") ? res.data.ota : res.data)
+              : null;
+            if (payload && typeof payload === "object" && payload.state) {
+              otaData = payload;
+              if (payload.state === "running") startOtaPoll(rootEl, ctx, Api, toast, t);
+            } else {
+              const errCode = (res && res.error) || "stage_failed";
+              otaData = {
+                state: "failed",
+                stage: "failed",
+                percent: 0,
+                bytes_done: 0,
+                bytes_total: 0,
+                target_version: (updateData && updateData.latest_version) || "",
+                pending_release: "",
+                error: errCode,
+                installer_required: errCode === "installer_required",
+                reboot_required: false,
+                updated_at: Math.floor(Date.now() / 1000),
+              };
+              toast(I18n.errText(errCode), "danger");
+            }
+          } finally {
+            otaBusy = false;
+            ctx.rerender();
+          }
+        },
+      });
+    }
+
     let updateStatusNode = null;
-    if (updateState === "checking") {
-      updateStatusNode = el("div", { className: "notice accent", text: t("maint.updateChecking") });
-    } else if (updateState === "up_to_date") {
-      updateStatusNode = el("div", { className: "notice ok", text: `${t("maint.updateUpToDate")} (${verDisplay})` });
-    } else if (updateState === "update_available") {
-      const notes = en ? (updateData && updateData.notes_en) : (updateData && updateData.notes_zh);
-      updateStatusNode = el("div", { style: "display:flex;flex-direction:column;gap:8px" }, [
-        el("div", { className: "notice accent", text: t("maint.updateAvailable", { ver: (updateData && updateData.latest_version) || "—" }) }),
-        Array.isArray(notes) && notes.length
-          ? el("ul", { style: "margin:0;padding-left:18px;color:var(--text-secondary)" }, notes.slice(0, 4).map((n) => el("li", { text: n })))
-          : null,
-        el("div", { className: "field-hint", text: t("maint.updateGuide") }),
+    if (otaState === "running") {
+      if (apiState && apiState.authenticated === false) {
+        stopOtaPoll();
+      } else if (!pollHalted) {
+        startOtaPoll(rootEl, ctx, Api, toast, t);
+      }
+      const pct = Math.max(0, Math.min(100, Number(ota.percent) || 0));
+      const stageLabel = otaStageText(ota.stage || "request", t);
+      const bytesText = (Number(ota.bytes_total) > 0)
+        ? `${I18n.fmtBytes(ota.bytes_done || 0)} / ${I18n.fmtBytes(ota.bytes_total)}`
+        : "";
+      updateStatusNode = el("div", { className: "ota-progress-wrap", style: "display:flex;flex-direction:column;gap:8px" }, [
+        el("div", { style: "display:flex;justify-content:space-between;align-items:center;gap:8px" }, [
+          el("span", { className: "pill accent", text: stageLabel }),
+          el("span", { className: "num-tabular mono", text: bytesText ? `${pct}% · ${bytesText}` : `${pct}%` }),
+        ]),
+        el("div", {
+          className: "ota-progress-track",
+          style: "height:8px;border-radius:999px;background:var(--surface-divider);overflow:hidden",
+        }, [
+          el("div", {
+            className: "ota-progress-bar",
+            style: `height:100%;width:${pct}%;background:var(--accent);transition:width 0.25s ease`,
+          }),
+        ]),
+        el("div", { className: "field-hint", text: t("maint.otaRunningHint") }),
       ]);
-    } else if (updateState === "offline") {
-      updateStatusNode = el("div", { className: "notice warn", text: t("maint.updateOffline") });
-    } else if (updateState === "error") {
-      updateStatusNode = el("div", { className: "notice danger", text: t("maint.updateError") });
     } else {
-      updateStatusNode = el("div", { className: "field-hint", text: t("maint.updateIdle") });
+      stopOtaPoll();
+      if (otaState === "staged") {
+        const targetVer = ota.target_version || (updateData && updateData.latest_version) || "—";
+        updateStatusNode = el("div", { style: "display:flex;flex-direction:column;gap:8px" }, [
+          el("div", { className: "notice ok", text: t("maint.otaStaged", { ver: targetVer }) }),
+          el("div", { className: "btn-row" }, [
+            el("button", {
+              type: "button",
+              className: "btn btn-primary",
+              text: t("maint.otaRebootBtn"),
+              onClick: () => {
+                confirmModal({
+                  title: t("maint.otaRebootBtn"),
+                  message: t("maint.otaRebootConfirm"),
+                  confirmLabel: t("maint.otaRebootBtn"),
+                  onConfirm: async () => {
+                    const res = await Api.rpcMutate("device.reboot", { confirm: true });
+                    toast(res.ok ? t("common.saved") : I18n.errText(res.error), res.ok ? "ok" : "danger");
+                    ctx.rerender();
+                  },
+                });
+              },
+            }),
+          ]),
+        ]);
+      } else if (otaState === "failed") {
+        const reason = I18n.errText(ota.error || "stage_failed");
+        const needInstaller = Boolean(ota.installer_required || (updateData && updateData.installer_required));
+        updateStatusNode = el("div", { style: "display:flex;flex-direction:column;gap:8px" }, [
+          el("div", { className: "notice danger", text: t("maint.otaFailedPrefix", { reason }) }),
+          needInstaller
+            ? el("div", { className: "notice warn", text: t("maint.otaInstallerRequired") })
+            : el("div", { className: "btn-row" }, [
+                el("button", {
+                  type: "button",
+                  className: "btn btn-primary",
+                  disabled: otaBusy,
+                  text: t("maint.otaRetryBtn"),
+                  onClick: openInstallConfirm,
+                }),
+              ]),
+        ]);
+      } else if (updateState === "checking") {
+        updateStatusNode = el("div", { className: "notice accent", text: t("maint.updateChecking") });
+      } else if (updateState === "up_to_date") {
+        updateStatusNode = el("div", { className: "notice ok", text: `${t("maint.updateUpToDate")} (${verDisplay})` });
+      } else if (updateState === "update_available") {
+        const preferred = updateData && (en ? updateData.notes_en : updateData.notes_zh);
+        const notes = Array.isArray(preferred) && preferred.length ? preferred
+          : updateData && (en ? updateData.notes_zh : updateData.notes_en);
+        const canInstall = Boolean(updateData && updateData.ota_install_supported === true);
+        const needInstaller = Boolean(updateData && updateData.installer_required === true);
+        updateStatusNode = el("div", { style: "display:flex;flex-direction:column;gap:8px" }, [
+          el("div", { className: "notice accent", text: t("maint.updateAvailable", { ver: (updateData && updateData.latest_version) || "—" }) }),
+          Array.isArray(notes) && notes.length
+            ? el("ul", { style: "margin:0;padding-left:18px;color:var(--text-secondary)" }, notes.slice(0, 4).map((n) => el("li", { text: n })))
+            : null,
+          canInstall
+            ? (needInstaller
+                ? el("div", { style: "display:flex;flex-direction:column;gap:8px" }, [
+                    el("div", { className: "notice warn", text: t("maint.otaInstallerRequired") }),
+                    el("div", { className: "btn-row" }, [
+                      el("button", {
+                        type: "button",
+                        className: "btn btn-primary",
+                        disabled: true,
+                        text: t("maint.otaInstallBtn"),
+                      }),
+                    ]),
+                  ])
+                : el("div", { className: "btn-row" }, [
+                    el("button", {
+                      type: "button",
+                      className: "btn btn-primary",
+                      disabled: otaBusy,
+                      text: t("maint.otaInstallBtn"),
+                      onClick: openInstallConfirm,
+                    }),
+                  ]))
+            : el("div", { className: "field-hint", text: t("maint.updateGuide") }),
+        ]);
+      } else if (updateState === "offline") {
+        updateStatusNode = el("div", { className: "notice warn", text: t("maint.updateOffline") });
+      } else if (updateState === "error") {
+        const errorKey = "err." + updateErrorCode;
+        const hint = updateErrorCode && updateErrorCode !== "unknown" && t(errorKey) !== errorKey
+          ? I18n.errText(updateErrorCode) : t("maint.updateError");
+        updateStatusNode = el("div", { className: "notice danger", text: hint });
+      } else {
+        updateStatusNode = el("div", { className: "field-hint", text: t("maint.updateIdle") });
+      }
     }
 
     const updatePanel = el("section", { className: "panel surface" }, [
@@ -136,19 +499,23 @@
         el("button", {
           type: "button",
           className: "btn btn-compact",
-          disabled: updateState === "checking",
+          disabled: updateState === "checking" || otaState === "running",
           text: updateState === "error" ? t("common.retry") : t("maint.checkUpdateBtn"),
           onClick: async () => {
             updateState = "checking";
+            updateErrorCode = "";
             ctx.rerender();
             const res = await Api.rpcRead("maintenance.check_update", {});
             if (res.ok && res.data) {
+              updateErrorCode = "";
               updateData = res.data;
               updateState = res.data.status === "update_available" ? "update_available" : "up_to_date";
+              manualRecheckAt = updateState === "update_available" ? Date.now() : 0;
             } else if (res.error === "offline") {
               updateState = "offline";
             } else {
               updateState = "error";
+              updateErrorCode = res.error || "";
             }
             ctx.rerender();
           },
@@ -549,5 +916,5 @@
     rootEl.appendChild(dangerPanel);
   }
 
-  return { render, evaluateDoctorRows, doctorHealthy };
+  return { render, evaluateDoctorRows, doctorHealthy, stopOtaPoll, resetState };
 });

@@ -8,7 +8,7 @@
  *   ?mock=1
  *   ?mock=1&authed=1
  *   ?mock=1&auth_mode=memory_token
- *   ?mock=1&scenario=conflict|offline|error|5ga_cmcc|5g_plus|us_att|us_tmo|us_vzw|lte_plus|sms_full|stock_web|weak_signal|no_sim|endc_dual
+ *   ?mock=1&scenario=conflict|offline|error|ota_key_missing|5ga_cmcc|5g_plus|us_att|us_tmo|us_vzw|lte_plus|sms_full|stock_web|weak_signal|no_sim|endc_dual
  */
 (function (root, factory) {
   if (typeof module === "object" && module.exports) {
@@ -35,7 +35,7 @@
     "config.set_delta",
     "maintenance.switch_to_protected", "maintenance.set_ui_mode", "maintenance.set_web_mode",
     "maintenance.get_changelog", "maintenance.check_update", "maintenance.reset_pinn_prefs",
-    "maintenance.export_diag",
+    "maintenance.export_diag", "maintenance.install_update", "maintenance.ota_status",
     "network.set_config", "network.probe_now",
     "device.set_cpu_freq",
     "device.set_thermal_policy",
@@ -165,7 +165,7 @@
           mcc: "460",
           mnc: "00",
           ct_roam_sim: false,
-          iccid_masked: "898600****7421",
+          iccid_masked: "898600****0021",
         },
         radio: {
           net_select: "WL_AND_5G",
@@ -287,7 +287,7 @@
         list: [
           {
             client_id: "a1b2c3d4e5f60109",
-            mac: "a4:83:e7:2b:91:04",
+            mac: "02:00:5e:10:00:01",
             hostname: "MacBook-Pro",
             ipv4: "192.168.0.102",
             ipv6: "fd00::102",
@@ -301,7 +301,7 @@
           },
           {
             client_id: "b2c3d4e5f607042e",
-            mac: "6c:7e:67:41:c0:19",
+            mac: "02:00:5e:10:00:02",
             hostname: "iPhone-16-Pro",
             ipv4: "192.168.0.108",
             ipv6: "fd00::108",
@@ -314,7 +314,7 @@
           },
           {
             client_id: "c3d4e5f60708051b",
-            mac: "f0:81:73:0e:55:8a",
+            mac: "02:00:5e:10:00:03",
             hostname: "Kindle-Paperwhite",
             ipv4: "192.168.0.115",
             ipv6: "",
@@ -329,7 +329,7 @@
         blocked_list: [
           {
             client_id: "d4e5f6070809077a",
-            mac: "98:10:e8:5c:07:7a",
+            mac: "02:00:5e:10:00:04",
             blocked: true,
           },
         ],
@@ -537,7 +537,24 @@
           checked_at: 0,
           latest_version: "",
           channel: "beta",
-          ota_install_supported: false,
+          notes_zh: [],
+          notes_en: [],
+          ota_install_supported: true,
+          installer_required: false,
+          plaintext_size: 0,
+        },
+        ota: {
+          state: "idle",
+          stage: "idle",
+          percent: 0,
+          bytes_done: 0,
+          bytes_total: 0,
+          target_version: "",
+          pending_release: "",
+          error: "",
+          installer_required: false,
+          reboot_required: false,
+          updated_at: 0,
         },
         current_slot: "A",
         selected_slot: "A",
@@ -753,6 +770,16 @@
     };
 
     let probeSeq = 0;
+    let otaStep = 0;
+    const OTA_PROGRESS_STEPS = [
+      { stage: "manifest", percent: 15, frac: 0.0 },
+      { stage: "download", percent: 45, frac: 0.55 },
+      { stage: "decrypt", percent: 70, frac: 1.0 },
+      { stage: "verify", percent: 82, frac: 1.0 },
+      { stage: "extract", percent: 92, frac: 1.0 },
+      { stage: "stage", percent: 97, frac: 1.0 },
+      { stage: "staged", percent: 100, frac: 1.0 },
+    ];
     let forceCpuApplyFail = scenario === "cpu_apply_failed";
     let forceThermalApplyFail = scenario === "thermal_apply_failed";
     let thermalActualBypassOverride = null;
@@ -1677,10 +1704,10 @@
           state: "confirmed",
           error: "",
           data: {
-            imei: "869900000000018",
-            imei2: "869900000000026",
+            imei: "860000000000018",
+            imei2: "860000000000026",
             imsi: "460000000010248",
-            iccid: "89860010202600007421",
+            iccid: "89860000000000000021",
             msisdn: "+86 13800007421",
           },
         });
@@ -1820,19 +1847,44 @@
       }
       if (cmd === "maintenance.check_update") {
         if (!snap.overview.wan_connected) {
-          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "offline", data: { ota_install_supported: false } });
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "offline", data: { ota_install_supported: true, installer_required: false, plaintext_size: 0 } });
+        }
+        if (scenario === "ota_key_missing") {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "device_key_missing", data: { ota_install_supported: true } });
         }
         const upd = {
           status: "update_available",
           latest_version: "0.1.0-pre.3",
           channel: snap.maintenance.release_channel,
           checked_at: Math.floor(Date.now() / 1000),
-          ota_install_supported: false,
+          ota_install_supported: true,
+          installer_required: false,
+          plaintext_size: 8388608,
           notes_zh: ["优化 液态玻璃折射性能与移动端抽屉动画", "增强 L2 离线诊断包归档下载"],
           notes_en: ["Refined Liquid Glass refraction & mobile drawer motion", "Enhanced L2 diagnostic archive download"],
         };
         snap.maintenance.update_cache = upd;
         return jsonRes(200, { ok: true, rev: snap.rev, state: "confirmed", error: "", data: upd });
+      }
+      if (cmd === "maintenance.ota_status") {
+        if (Array.isArray(params) || ("params" in req && params !== req.params) || Object.keys(params).length > 0) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        const ota = snap.maintenance.ota;
+        if (ota.state === "running") {
+          const step = OTA_PROGRESS_STEPS[Math.min(otaStep, OTA_PROGRESS_STEPS.length - 1)];
+          otaStep += 1;
+          ota.stage = step.stage;
+          ota.percent = step.percent;
+          ota.bytes_done = Math.round((ota.bytes_total || 8388608) * step.frac);
+          ota.updated_at = Math.floor(Date.now() / 1000);
+          if (step.stage === "staged") {
+            ota.state = "staged";
+            ota.pending_release = randHex64(777);
+            ota.reboot_required = true;
+          }
+        }
+        return jsonRes(200, { ok: true, rev: snap.rev, state: "confirmed", error: "", data: clone(ota) });
       }
       if (cmd === "maintenance.export_diag") {
         const { level = "l1", diag_id: id } = params;
@@ -2704,6 +2756,45 @@
         if ("cpu_boost_on_sw" in params) deltaConfig.net_opt_cpu_boost = params.cpu_boost_on_sw;
         syncNetworkRuntime();
         customData = { network: snap.network };
+      } else if (cmd === "maintenance.install_update") {
+        if (Array.isArray(params) || !("params" in req) || params !== req.params) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        const keys = Object.keys(params);
+        if (keys.length !== 1 || keys[0] !== "confirm" || typeof params.confirm !== "boolean") {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "invalid_params", data: {} });
+        }
+        if (params.confirm !== true) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "confirm_required", data: {} });
+        }
+        if (!snap.overview.wan_connected) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "offline", data: {} });
+        }
+        if (snap.maintenance.ota && (snap.maintenance.ota.state === "running" || snap.maintenance.ota.state === "staged")) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "busy", data: {} });
+        }
+        const uc = snap.maintenance.update_cache || {};
+        if (uc.installer_required) {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "installer_required", data: {} });
+        }
+        if (uc.status !== "update_available") {
+          return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "ota_not_available", data: {} });
+        }
+        otaStep = 0;
+        snap.maintenance.ota = {
+          state: "running",
+          stage: "request",
+          percent: 5,
+          bytes_done: 0,
+          bytes_total: uc.plaintext_size || 0,
+          target_version: uc.latest_version || "",
+          pending_release: "",
+          error: "",
+          installer_required: false,
+          reboot_required: false,
+          updated_at: Math.floor(Date.now() / 1000),
+        };
+        customData = { ota: clone(snap.maintenance.ota) };
       } else if (cmd === "maintenance.switch_to_protected") {
         if (!params.confirm) return jsonRes(400, { ok: false, rev: snap.rev, state: "failed", error: "confirm_required", data: {} });
         if (snap.device.thermal && snap.device.thermal.available) {

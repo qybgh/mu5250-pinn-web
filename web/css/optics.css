@@ -4,9 +4,9 @@
  *
  * 1. Floating Control Layer (.optic):
  *    - Chromium (data-optics="svg-sdf"): Convex-bevel SDF SVG <feDisplacementMap> edge refraction
- *      (7-10px rim only; 0 interior warp) + R/G/B chromatic dispersion + crisp 45° Fresnel ring.
+ *      (7-10px rim only; 0 interior warp) + R/G/B chromatic dispersion + mask-composite 1px Fresnel ring.
  *    - Safari/Firefox (data-optics="css-specular"): High-fidelity multi-layer blur/saturation
- *      + CSS mask-composite: exclude 1px 45° Fresnel dual-tone specular ring + pointer sheen.
+ *      + WebKit-safe native border & 45° Fresnel dual-tone inset specular ring + pointer sheen.
  * 2. Content Reading Layer (.surface):
  *    - Calm luminous velvet-glass surface maintaining WCAG AA >= 4.5:1 legibility.
  * 3. Reduced Transparency:
@@ -21,7 +21,6 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background-color: var(--bg-base);
   color: var(--text-primary);
   font-family: var(--font-ui);
   font-size: 14px;
@@ -29,6 +28,17 @@ html, body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   overflow-x: clip;
+}
+
+html {
+  background-color: var(--bg-base);
+  background-image: var(--wallpaper-fallback-bg);
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+
+body {
+  background: transparent;
 }
 
 ::selection {
@@ -58,15 +68,19 @@ html, body {
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: -2;
+  z-index: 0;
   pointer-events: none;
   display: block;
+  background-color: var(--bg-base);
+  background-image: var(--wallpaper-fallback-bg);
+  background-repeat: no-repeat;
+  background-size: cover;
 }
 
 .pinn-scrim {
   position: fixed;
   inset: 0;
-  z-index: -1;
+  z-index: 0;
   pointer-events: none;
   background: linear-gradient(
     180deg,
@@ -99,19 +113,35 @@ html[data-polarity="light"] .pinn-scrim {
   background: var(--optic-bg);
   -webkit-backdrop-filter: blur(var(--optic-blur)) saturate(var(--optic-sat)) brightness(var(--optic-bright));
   backdrop-filter: blur(var(--optic-blur)) saturate(var(--optic-sat)) brightness(var(--optic-bright));
-  box-shadow: var(--optic-drop-shadow), var(--optic-inner-shadow);
+  border: 1px solid var(--optic-rim-mid);
+  box-shadow:
+    var(--optic-drop-shadow),
+    inset 1px 1px 0 var(--optic-rim-light),
+    inset -1px -1px 0 var(--optic-rim-back),
+    var(--optic-inner-shadow);
   border-radius: var(--radius-xl);
 }
 
-/* 1px 45-degree Fresnel Dual-Tone Specular Ring via mask-composite: exclude */
-.optic::before {
+/* Keep direct content children strictly above decorative pseudo-elements on WebKit Metal */
+.optic > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Chromium (data-optics="svg-sdf") ONLY: 1px 45-degree Fresnel Dual-Tone Specular Ring via mask-composite: exclude */
+html[data-optics="svg-sdf"][data-reduced-transparency="false"] .optic {
+  border-color: transparent;
+  box-shadow: var(--optic-drop-shadow), var(--optic-inner-shadow);
+}
+
+html[data-optics="svg-sdf"][data-reduced-transparency="false"] .optic::before {
   content: "";
   position: absolute;
-  inset: 0;
+  inset: -1px;
   border-radius: inherit;
   padding: 1px;
   pointer-events: none;
-  z-index: 2;
+  z-index: 0;
   background: linear-gradient(
     135deg,
     var(--optic-rim-light) 0%,
@@ -125,14 +155,14 @@ html[data-polarity="light"] .pinn-scrim {
   mask-composite: exclude;
 }
 
-/* Interactive Pointer-Reactive Specular Sheen (disabled under reduced motion) */
+/* Interactive Pointer-Reactive Specular Sheen (disabled under reduced motion & coarse touch hover) */
 .optic-interactive::after {
   content: "";
   position: absolute;
   inset: 0;
   border-radius: inherit;
   pointer-events: none;
-  z-index: 1;
+  z-index: 0;
   opacity: 0;
   background: radial-gradient(
     220px circle at var(--mx, 50%) var(--my, 20%),
@@ -141,8 +171,13 @@ html[data-polarity="light"] .pinn-scrim {
   );
   transition: opacity var(--dur-fast) var(--ease-out);
 }
-.optic-interactive:hover::after,
-.optic-interactive:focus-within::after {
+@media (hover: hover) and (pointer: fine) {
+  .optic-interactive:hover::after,
+  .optic-interactive:focus-within::after {
+    opacity: 1;
+  }
+}
+.optic-interactive:focus-visible::after {
   opacity: 1;
 }
 
@@ -194,6 +229,7 @@ html[data-reduced-transparency="true"] .optic-showcase {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
   border: 1px solid var(--solid-border);
+  box-shadow: var(--optic-drop-shadow);
 }
 html[data-reduced-transparency="true"] .optic::before,
 html[data-reduced-transparency="true"] .optic::after {
@@ -212,6 +248,11 @@ html[data-reduced-transparency="true"] .surface {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     border: 1px solid var(--solid-border);
+    box-shadow: var(--optic-drop-shadow);
+  }
+  .optic::before,
+  .optic::after {
+    display: none;
   }
   .surface {
     background: var(--solid-surface-bg);
@@ -263,4 +304,31 @@ html[data-material="silk"] .pinn-emblem-badge {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+/* Restrained slow-network auth bootstrap indicator (>120ms only) */
+.pinn-boot-loading {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 2;
+  animation: pinn-boot-fade var(--dur-med) var(--ease-out) both;
+}
+.pinn-boot-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2.5px solid var(--surface-border);
+  border-top-color: var(--accent);
+  animation: pinn-boot-spin 0.8s linear infinite;
+}
+@keyframes pinn-boot-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes pinn-boot-spin {
+  to { transform: rotate(360deg); }
 }

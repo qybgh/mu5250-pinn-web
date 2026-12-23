@@ -1,0 +1,2 @@
+// SPDX-License-Identifier: Apache-2.0
+try{let d=document.documentElement.dataset,k="polarity",t="reducedTransparency",m=q=>this.matchMedia?.(`(prefers-${q})`).matches,p,c=(a,l)=>l.test(p[a])&&(d[a]=p[a]);d[t]=!!m("reduced-transparency: reduce");p=JSON.parse(localStorage["pinn.web.theme"]);p[k]=="system"?d[k]=m("color-scheme: light")?"light":"dark":c(k,/^(dark|light)$/);c("wallpaper",/^(glacier|amber|obsidian|crimson|mist)$/);c("material",/^(liquid|silk|prism)$/);p[t]===!0?d[t]=!0:0}catch{}

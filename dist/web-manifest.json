@@ -2,13 +2,13 @@
   "schema_version": 1,
   "license": "Apache-2.0",
   "base_path": "./",
-  "file_count": 10,
-  "total_bytes": 969870,
+  "file_count": 11,
+  "total_bytes": 1009682,
   "files": [
     {
       "path": "_headers",
       "bytes": 683,
-      "sha256": "36bdeecb8b7af38ea90a10fac1ca8e561c106b78bbc940633eb4611257454854"
+      "sha256": "f75f2c8108c3ad4b797fd7e83549391e78037220b74f7c8dd2cea170d59fe55d"
     },
     {
       "path": ".nojekyll",
@@ -16,14 +16,19 @@
       "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
-      "path": "assets/pinn-app.40378ed9.min.js",
-      "bytes": 577745,
-      "sha256": "40378ed98af146564c49740d9aba276d0b98670f9d8ffc4d99e8886683094e5d"
+      "path": "assets/boot-theme.e914061a.js",
+      "bytes": 496,
+      "sha256": "e914061acdf8dfab7fcf29c50aaaf467781a4df7672637a2a85693e2b290525f"
     },
     {
-      "path": "assets/pinn-app.d71f17e3.min.css",
-      "bytes": 54277,
-      "sha256": "d71f17e372d98bfbb01cac095a84ca926b7f337ba44d5a4f6410d33e3f975bee"
+      "path": "assets/pinn-app.0cf81f22.min.js",
+      "bytes": 600398,
+      "sha256": "0cf81f225bd346db65e02383c69b8a64912cea2d0a8a68889c31e7598fa0365a"
+    },
+    {
+      "path": "assets/pinn-app.f9a5124d.min.css",
+      "bytes": 58935,
+      "sha256": "f9a5124d3f5a216ed3f26a0f4b9cef817e6b7407851580614e4cc7606d7ecfc1"
     },
     {
       "path": "favicon.svg",
@@ -32,13 +37,13 @@
     },
     {
       "path": "index.html",
-      "bytes": 2385,
-      "sha256": "57f0548d552285bd6656c90a1b760c9b9c6c10c21dd8547b481ae8bd82bb207e"
+      "bytes": 2536,
+      "sha256": "f78389152c969454c8a939744a12d0bc582f0870cc49fe242c50ac873dea927d"
     },
     {
       "path": "screen/index.html",
       "bytes": 4538,
-      "sha256": "821911cea5f2cb9625b48551ad795f1e05561a47faa70434756b5f407c6c05bd"
+      "sha256": "be2e6439e219ab8b31549259317b954fc470e1f116dea65e0d78e6378a4dba26"
     },
     {
       "path": "screen/screen.23a1d706.min.css",
@@ -46,9 +51,9 @@
       "sha256": "23a1d7069ff370728350e61f1c53345ad3958cfd902bdb348c647526fcb06c5e"
     },
     {
-      "path": "screen/screen.e0f53126.min.js",
-      "bytes": 307564,
-      "sha256": "e0f531262ba529bd43597c197ab6ca2b82e4c5b024fce1bdc2199dab4c39a631"
+      "path": "screen/screen.d9cb3abd.min.js",
+      "bytes": 319418,
+      "sha256": "d9cb3abd4298c313102b88b2717d63c351a55f5c2ffa74c9b142973d0ae5653e"
     },
     {
       "path": "trademark.html",

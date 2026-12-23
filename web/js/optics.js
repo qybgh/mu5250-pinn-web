@@ -143,68 +143,92 @@
     return v < 0 ? 0 : v > 255 ? 255 : v | 0;
   }
 
-  function renderWallpaperToCanvas(canvas, wpId, isLight) {
-    if (!canvas || typeof canvas.getContext !== "function") return;
+  function paintCanvasWallpaper(canvas, wpId, isLight, targetW, targetH) {
+    if (!canvas || typeof canvas.getContext !== "function") return false;
+    let ctx = null;
+    try {
+      // Keep default transparent backing store (alpha: true) so uninitialized or
+      // recently reset WebKit GPU surfaces stay rgba(0,0,0,0) and expose CSS fallback
+      // gradients rather than opaque black rgba(0,0,0,1).
+      ctx = canvas.getContext("2d");
+    } catch (_err) {
+      ctx = null;
+    }
+    if (!ctx || typeof ctx.createImageData !== "function" || typeof ctx.putImageData !== "function") {
+      return false;
+    }
+    if (targetW > 0 && targetH > 0 && (canvas.width !== targetW || canvas.height !== targetH)) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+    }
     const pol = isLight ? "light" : "dark";
     const spec = (WP_SPEC[pol] && WP_SPEC[pol][wpId]) || WP_SPEC[pol].glacier;
     const w = canvas.width;
     const h = canvas.height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx || w <= 0 || h <= 0) return;
+    if (w <= 0 || h <= 0) return false;
 
-    const img = ctx.createImageData(w, h);
-    const data = img.data;
-    const [b0, b1, b2] = spec.b;
-    const lobes = spec.lobes;
+    try {
+      const img = ctx.createImageData(w, h);
+      const data = img.data;
+      const [b0, b1, b2] = spec.b;
+      const lobes = spec.lobes;
 
-    for (let y = 0; y < h; y++) {
-      const fy = h > 1 ? y / (h - 1) : 0;
-      for (let x = 0; x < w; x++) {
-        const fx = w > 1 ? x / (w - 1) : 0;
-        const t = clamp01(0.68 * fy + 0.32 * fx);
-        let r, g, b;
-        if (t < 0.5) {
-          const u = t * 2;
-          r = b0[0] + (b1[0] - b0[0]) * u;
-          g = b0[1] + (b1[1] - b0[1]) * u;
-          b = b0[2] + (b1[2] - b0[2]) * u;
-        } else {
-          const u = (t - 0.5) * 2;
-          r = b1[0] + (b2[0] - b1[0]) * u;
-          g = b1[1] + (b2[1] - b1[1]) * u;
-          b = b1[2] + (b2[2] - b1[2]) * u;
-        }
-
-        for (let k = 0; k < lobes.length; k++) {
-          const lb = lobes[k];
-          const dx = (fx - lb.cx) / lb.rx;
-          const dy = (fy - lb.cy) / lb.ry;
-          const d2 = dx * dx + dy * dy;
-          if (d2 >= 2.8) continue;
-          const weight = Math.exp(-d2 * 1.45);
-          const coreT = Math.exp(-d2 * 3.4);
-          const lr = lb.hr + (lb.cr - lb.hr) * coreT;
-          const lg = lb.hg + (lb.cg - lb.hg) * coreT;
-          const lbv = lb.hb + (lb.cb - lb.hb) * coreT;
-          const a = clamp01(weight * lb.alpha);
-          if (lb.add) {
-            r = r + (255 - r) * (lr / 255) * a;
-            g = g + (255 - g) * (lg / 255) * a;
-            b = b + (255 - b) * (lbv / 255) * a;
+      for (let y = 0; y < h; y++) {
+        const fy = h > 1 ? y / (h - 1) : 0;
+        for (let x = 0; x < w; x++) {
+          const fx = w > 1 ? x / (w - 1) : 0;
+          const t = clamp01(0.68 * fy + 0.32 * fx);
+          let r, g, b;
+          if (t < 0.5) {
+            const u = t * 2;
+            r = b0[0] + (b1[0] - b0[0]) * u;
+            g = b0[1] + (b1[1] - b0[1]) * u;
+            b = b0[2] + (b1[2] - b0[2]) * u;
           } else {
-            r = r * (1 - a) + lr * a;
-            g = g * (1 - a) + lg * a;
-            b = b * (1 - a) + lbv * a;
+            const u = (t - 0.5) * 2;
+            r = b1[0] + (b2[0] - b1[0]) * u;
+            g = b1[1] + (b2[1] - b1[1]) * u;
+            b = b1[2] + (b2[2] - b1[2]) * u;
           }
+
+          for (let k = 0; k < lobes.length; k++) {
+            const lb = lobes[k];
+            const dx = (fx - lb.cx) / lb.rx;
+            const dy = (fy - lb.cy) / lb.ry;
+            const d2 = dx * dx + dy * dy;
+            if (d2 >= 2.8) continue;
+            const weight = Math.exp(-d2 * 1.45);
+            const coreT = Math.exp(-d2 * 3.4);
+            const lr = lb.hr + (lb.cr - lb.hr) * coreT;
+            const lg = lb.hg + (lb.cg - lb.hg) * coreT;
+            const lbv = lb.hb + (lb.cb - lb.hb) * coreT;
+            const a = clamp01(weight * lb.alpha);
+            if (lb.add) {
+              r = r + (255 - r) * (lr / 255) * a;
+              g = g + (255 - g) * (lg / 255) * a;
+              b = b + (255 - b) * (lbv / 255) * a;
+            } else {
+              r = r * (1 - a) + lr * a;
+              g = g * (1 - a) + lg * a;
+              b = b * (1 - a) + lbv * a;
+            }
+          }
+          const idx = (y * w + x) * 4;
+          data[idx] = clamp255(r + 0.5);
+          data[idx + 1] = clamp255(g + 0.5);
+          data[idx + 2] = clamp255(b + 0.5);
+          data[idx + 3] = 255;
         }
-        const idx = (y * w + x) * 4;
-        data[idx] = clamp255(r + 0.5);
-        data[idx + 1] = clamp255(g + 0.5);
-        data[idx + 2] = clamp255(b + 0.5);
-        data[idx + 3] = 255;
       }
+      ctx.putImageData(img, 0, 0);
+      return true;
+    } catch (_err) {
+      return false;
     }
-    ctx.putImageData(img, 0, 0);
+  }
+
+  function renderWallpaperToCanvas(canvas, wpId, isLight) {
+    paintCanvasWallpaper(canvas, wpId, isLight, 0, 0);
   }
 
   /*
@@ -376,6 +400,13 @@
   let systemLightQuery = null;
   let listeners = [];
   let svgBankBuilt = false;
+  let resizeTimer = null;
+  let backdropRafId = 0;
+  const boundWindowTargets = new WeakSet();
+  const boundMediaTargets = new WeakSet();
+  const boundDocumentTargets = new WeakSet();
+  const boundCanvasTargets = new WeakSet();
+  const boundSheenTargets = new WeakSet();
 
   function loadPrefs() {
     let saved = {};
@@ -443,14 +474,40 @@
     svgBankBuilt = true;
   }
 
+  function bindBackdropCanvas(canvas) {
+    if (!canvas || typeof canvas.addEventListener !== "function" || boundCanvasTargets.has(canvas)) {
+      return;
+    }
+    boundCanvasTargets.add(canvas);
+    canvas.addEventListener("contextrestored", () => {
+      paintBackdrop();
+    });
+  }
+
   function paintBackdrop() {
     if (typeof document === "undefined") return;
     const canvas = document.getElementById("pinn-backdrop");
     if (!canvas) return;
-    // Render at crisp low-cost sculptural resolution (320x180 upscaled smoothly by GPU)
-    canvas.width = 320;
-    canvas.height = 180;
-    renderWallpaperToCanvas(canvas, currentPrefs.wallpaper, resolveEffectivePolarity() === "light");
+    bindBackdropCanvas(canvas);
+    // Render at crisp low-cost sculptural resolution (320x180 upscaled smoothly by GPU);
+    // only assign width/height after 2D context acquisition and only when mismatched.
+    paintCanvasWallpaper(canvas, currentPrefs.wallpaper, resolveEffectivePolarity() === "light", 320, 180);
+  }
+
+  function flushBackdropOnce() {
+    paintBackdrop();
+    if (typeof window === "undefined" || typeof window.requestAnimationFrame !== "function") {
+      return;
+    }
+    if (backdropRafId && typeof window.cancelAnimationFrame === "function") {
+      window.cancelAnimationFrame(backdropRafId);
+    }
+    let handle = 0;
+    handle = window.requestAnimationFrame(() => {
+      if (backdropRafId === handle) backdropRafId = 0;
+      paintBackdrop();
+    });
+    backdropRafId = handle || 0;
   }
 
   function applyTheme() {
@@ -527,8 +584,12 @@
 
   // Interactive pointer-reactive specular sheen (event-driven only, ZERO perpetual RAF)
   function bindPointerSheen() {
-    if (typeof document === "undefined" || typeof window === "undefined") return;
+    if (typeof document === "undefined" || typeof window === "undefined" || typeof document.addEventListener !== "function") {
+      return;
+    }
+    if (boundSheenTargets.has(document)) return;
     if (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    boundSheenTargets.add(document);
     let pending = false;
     let lastEvent = null;
 
@@ -586,7 +647,11 @@
   function syncSegmentedThumbs(container, opts = {}) {
     if (typeof document === "undefined") return;
     const scope = container || document;
-    const groups = scope.matches?.(".seg-control") ? [scope] : scope.querySelectorAll(".seg-control");
+    const groups = scope.matches?.(".seg-control")
+      ? [scope]
+      : typeof scope.querySelectorAll === "function"
+        ? scope.querySelectorAll(".seg-control")
+        : [];
     for (const grp of groups) {
       const thumb = grp.querySelector(".seg-thumb");
       const active = grp.querySelector(".seg-btn.active");
@@ -610,19 +675,64 @@
 
   function init() {
     loadPrefs();
-    if (typeof window !== "undefined" && window.matchMedia) {
-      systemLightQuery = window.matchMedia("(prefers-color-scheme: light)");
-      const onChange = () => {
-        if (currentPrefs.polarity === "system") applyTheme();
-      };
-      if (typeof systemLightQuery.addEventListener === "function") {
-        systemLightQuery.addEventListener("change", onChange);
+    if (typeof window !== "undefined") {
+      if (window.matchMedia && !boundMediaTargets.has(window)) {
+        boundMediaTargets.add(window);
+        systemLightQuery = window.matchMedia("(prefers-color-scheme: light)");
+        const onChange = () => {
+          if (currentPrefs.polarity === "system") applyTheme();
+        };
+        if (typeof systemLightQuery.addEventListener === "function") {
+          systemLightQuery.addEventListener("change", onChange);
+        }
+        const rtQuery = window.matchMedia("(prefers-reduced-transparency: reduce)");
+        if (typeof rtQuery.addEventListener === "function") {
+          rtQuery.addEventListener("change", () => applyTheme());
+        }
       }
-      const rtQuery = window.matchMedia("(prefers-reduced-transparency: reduce)");
-      if (typeof rtQuery.addEventListener === "function") {
-        rtQuery.addEventListener("change", () => applyTheme());
+      if (typeof window.addEventListener === "function" && !boundWindowTargets.has(window)) {
+        boundWindowTargets.add(window);
+        window.addEventListener(
+          "pageshow",
+          (ev) => {
+            if (ev && ev.persisted) {
+              flushBackdropOnce();
+            } else {
+              paintBackdrop();
+            }
+            syncSegmentedThumbs();
+          },
+          { passive: true }
+        );
+        const onViewportChange = () => {
+          syncSegmentedThumbs();
+          if (resizeTimer && typeof clearTimeout === "function") {
+            clearTimeout(resizeTimer);
+          }
+          if (typeof setTimeout === "function") {
+            resizeTimer = setTimeout(() => {
+              resizeTimer = null;
+              paintBackdrop();
+              syncSegmentedThumbs();
+            }, 120);
+          } else {
+            paintBackdrop();
+          }
+        };
+        window.addEventListener("resize", onViewportChange, { passive: true });
+        window.addEventListener("orientationchange", () => {
+          paintBackdrop();
+          onViewportChange();
+        }, { passive: true });
       }
-      window.addEventListener("resize", () => syncSegmentedThumbs(), { passive: true });
+    }
+    if (typeof document !== "undefined" && typeof document.addEventListener === "function" && !boundDocumentTargets.has(document)) {
+      boundDocumentTargets.add(document);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          paintBackdrop();
+        }
+      });
     }
     bindPointerSheen();
     applyTheme();
@@ -639,6 +749,7 @@
     setPrefs,
     resetDefaults,
     subscribe,
+    paintBackdrop,
     renderWallpaperToCanvas,
     updateSegmentFades,
     revealActiveSegButton,

@@ -18,6 +18,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT = path.resolve(__dirname, "..");
 
+export const BOOT_THEME_SOURCE = "web/js/boot-theme.js";
+
 const WEB_CSS_ORDER = [
   "web/css/tokens.css",
   "web/css/optics.css",
@@ -302,8 +304,23 @@ export async function buildDemoDist(
   const appJsName = hashedAssetName("pinn-app", contentHash8(appJsBuf), ".min.js");
   await fsp.writeFile(path.join(assetsDir, appJsName), appJsBuf);
 
-  // 3. Rewrite <outDir>/index.html to reference single bundled CSS & JS assets
+  // 3. Rewrite <outDir>/index.html and preserve the standalone head bootstrap
   let indexHtml = await fsp.readFile(path.join(rootDir, "web/index.html"), "utf8");
+
+  const bootThemePath = path.join(rootDir, BOOT_THEME_SOURCE);
+  const bootThemeTagRe = /<script\s+src="\.\/js\/boot-theme\.js"><\/script>/;
+  if (fs.existsSync(bootThemePath) || bootThemeTagRe.test(indexHtml)) {
+    if (!bootThemeTagRe.test(indexHtml)) {
+      throw new Error("Could not locate blocking ./js/boot-theme.js script in web/index.html");
+    }
+    const bootThemeBuf = await fsp.readFile(bootThemePath);
+    const bootThemeName = hashedAssetName("boot-theme", contentHash8(bootThemeBuf), ".js");
+    await fsp.writeFile(path.join(assetsDir, bootThemeName), bootThemeBuf);
+    indexHtml = indexHtml.replace(
+      bootThemeTagRe,
+      `<script src="${basePrefix}assets/${bootThemeName}"></script>`
+    );
+  }
 
   const faviconRe = /<link\s+rel="icon"\s+type="image\/svg\+xml"\s+href="\.\/favicon\.svg"\s*\/?>/;
   if (!faviconRe.test(indexHtml)) {

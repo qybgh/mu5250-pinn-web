@@ -11,7 +11,7 @@ import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildDemoDist } from "./build-demo.mjs";
+import { BOOT_THEME_SOURCE, buildDemoDist } from "./build-demo.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -104,6 +104,7 @@ const bundlePatterns = {
   screenCss: /^screen\/screen\.([0-9a-f]{8})\.min\.css$/,
   screenJs: /^screen\/screen\.([0-9a-f]{8})\.min\.js$/,
 };
+const bootThemePattern = /^assets\/boot-theme\.([0-9a-f]{8})\.js$/;
 
 function distBundles(pattern) {
   return walkFiles(path.join(ROOT, "dist"))
@@ -111,11 +112,14 @@ function distBundles(pattern) {
     .map(({ rel }) => `dist/${rel}`);
 }
 
-function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
+function verifyHtmlLinksAndStructure(buildDir, basePrefix, label, bootThemeSource) {
   const errors = [];
   const actualRels = walkFiles(buildDir).map((f) => f.rel);
+  const expectedAssets = bootThemeSource
+    ? { ...bundlePatterns, bootTheme: bootThemePattern }
+    : bundlePatterns;
   const bundles = {};
-  for (const [key, pattern] of Object.entries(bundlePatterns)) {
+  for (const [key, pattern] of Object.entries(expectedAssets)) {
     const matches = actualRels.filter((rel) => pattern.test(rel));
     if (matches.length !== 1) {
       errors.push(`[${label}] expected one hashed ${key} bundle, found ${matches.length}`);
@@ -123,9 +127,13 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
     }
     const [rel] = matches;
     bundles[key] = rel;
-    const hash = sha256Hex(fs.readFileSync(path.join(buildDir, rel))).slice(0, 8);
+    const bytes = fs.readFileSync(path.join(buildDir, rel));
+    const hash = sha256Hex(bytes).slice(0, 8);
     if (rel.match(pattern)[1] !== hash) {
       errors.push(`[${label}] ${rel} content hash mismatch, expected ${hash}`);
+    }
+    if (key === "bootTheme" && !bytes.equals(bootThemeSource)) {
+      errors.push(`[${label}] ${rel} bytes differ from ${BOOT_THEME_SOURCE}`);
     }
   }
   const requiredFiles = [
@@ -189,21 +197,41 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label) {
     errors.push(`[${label}] obsolete fixed screen path in _headers`);
   }
 
-  function checkEntry(file, css, js) {
+  function checkEntry(file, css, js, bootUrl) {
     const html = fs.readFileSync(path.join(buildDir, file), "utf8");
+    const markup = html.replace(/<!--[\s\S]*?-->/g, "");
     if (html.includes("?v=")) errors.push(`[${label}] stale ?v= in ${file}`);
-    const links = html.match(/<link\b[^>]*\srel="stylesheet"[^>]*>/gi) || [];
-    const scripts = html.match(/<script\b[^>]*\ssrc\s*=[^>]*>/gi) || [];
-    if (links.length !== 1 || !links[0].includes(` href="${css}"`)) {
+    const links = [...markup.matchAll(/<link\b[^>]*\srel="stylesheet"[^>]*>/gi)];
+    const scripts = [...markup.matchAll(/<script\b([^>]*)>[\s\S]*?<\/script>/gi)];
+    if (links.length !== 1 || !links[0][0].includes(` href="${css}"`)) {
       errors.push(`[${label}] ${file} expected exactly one stylesheet ${css}`);
     }
-    if (scripts.length !== 1 || !scripts[0].includes(` src="${js}"`)) {
-      errors.push(`[${label}] ${file} expected exactly one script ${js}`);
+    const mainScript = scripts[bootUrl ? 1 : 0];
+    if (scripts.length !== (bootUrl ? 2 : 1) || !mainScript?.[1].includes(` src="${js}"`)) {
+      errors.push(`[${label}] ${file} expected ${bootUrl ? `${bootUrl} followed by ` : ""}${js}`);
+    }
+    if (bootUrl) {
+      const [bootScript] = scripts;
+      const head = /<head\b[^>]*>[\s\S]*?<\/head>/i.exec(markup);
+      if (
+        bootScript?.[0] !== `<script src="${bootUrl}"></script>` ||
+        !head ||
+        bootScript.index <= head.index ||
+        bootScript.index + bootScript[0].length >= head.index + head[0].length ||
+        (links.length === 1 && bootScript.index > links[0].index)
+      ) {
+        errors.push(`[${label}] ${file} expected blocking ${bootUrl} in <head> before the stylesheet`);
+      }
     }
     return html;
   }
 
-  const indexHtml = checkEntry("index.html", basePrefix + bundles.appCss, basePrefix + bundles.appJs);
+  const indexHtml = checkEntry(
+    "index.html",
+    basePrefix + bundles.appCss,
+    basePrefix + bundles.appJs,
+    bundles.bootTheme && basePrefix + bundles.bootTheme
+  );
   if (!indexHtml.includes(`data-pinn-base="${basePrefix}"`)) {
     errors.push(`[${label}] index.html missing data-pinn-base="${basePrefix}"`);
   }
@@ -422,16 +450,16 @@ function scanZeroPrivatePathsAndPii() {
     "scripts/verify-demo.mjs",
   ]);
   const allowedSyntheticDigits = new Set([
-    "869900000000018",
-    "869900000000026",
+    "860000000000018",
+    "860000000000026",
     "460000000010248",
-    "89860010202600007421",
+    "89860000000000000021",
   ]);
   const allowedSyntheticMacs = new Set([
-    "a4:83:e7:2b:91:04",
-    "6c:7e:67:41:c0:19",
-    "f0:81:73:0e:55:8a",
-    "98:10:e8:5c:07:7a",
+    "02:00:5e:10:00:01",
+    "02:00:5e:10:00:02",
+    "02:00:5e:10:00:03",
+    "02:00:5e:10:00:04",
   ]);
 
   const digit15Or20Re = /(?<![0-9a-fA-F])(?:\d{15}|\d{19,20})(?![0-9a-fA-F])/g;
@@ -829,19 +857,21 @@ async function main() {
     // then verify fresh dual-path builds in isolated temporary directories.
     const g1Errors = [];
     g1Errors.push(...verifyRepoScreenSourceStripped());
+    const bootThemePath = path.join(ROOT, BOOT_THEME_SOURCE);
+    const bootThemeSource = fs.existsSync(bootThemePath) ? fs.readFileSync(bootThemePath) : null;
 
     const distDir = path.join(ROOT, "dist");
-    g1Errors.push(...verifyHtmlLinksAndStructure(distDir, "./", "committed dist/"));
+    g1Errors.push(...verifyHtmlLinksAndStructure(distDir, "./", "committed dist/", bootThemeSource));
     g1Errors.push(...verifyExportManifest(distDir));
 
     tmpRootDir = fs.mkdtempSync(path.join(os.tmpdir(), "pinn-demo-root-"));
     await buildDemoDist(ROOT, "./", tmpRootDir);
-    g1Errors.push(...verifyHtmlLinksAndStructure(tmpRootDir, "./", "fresh base=./"));
+    g1Errors.push(...verifyHtmlLinksAndStructure(tmpRootDir, "./", "fresh base=./", bootThemeSource));
 
     tmpSubpathDir = fs.mkdtempSync(path.join(os.tmpdir(), "pinn-demo-subpath-"));
     const subpathBase = "/mu5250-pinn-web/";
     await buildDemoDist(ROOT, subpathBase, tmpSubpathDir);
-    g1Errors.push(...verifyHtmlLinksAndStructure(tmpSubpathDir, subpathBase, `fresh base=${subpathBase}`));
+    g1Errors.push(...verifyHtmlLinksAndStructure(tmpSubpathDir, subpathBase, `fresh base=${subpathBase}`, bootThemeSource));
     gates.push({
       name: "1. Dual-path minified bundle build, screen source stripped & 0 broken links",
       errors: g1Errors,
