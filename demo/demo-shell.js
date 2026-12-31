@@ -109,6 +109,8 @@
       scenarioAria: "切换演示场景",
       screenStudio: "320×480 小屏工坊",
       screenStudioSub: "1:1 实时光学仿真",
+      studioBtn: "小屏工坊",
+      download: "安装器下载",
       aboutBtn: "关于与交流",
       repoLink: "前端开源仓库",
       trademarkLink: "品牌与商标声明",
@@ -138,6 +140,8 @@
       scenarioAria: "Switch demo scenario",
       screenStudio: "320×480 Screen Studio",
       screenStudioSub: "1:1 Live Optical Sim",
+      studioBtn: "Screen Studio",
+      download: "Installer Download",
       aboutBtn: "About & Community",
       repoLink: "Open-Source Repo",
       trademarkLink: "Brand & Trademark",
@@ -241,6 +245,7 @@
   }
 
   const ICON_PATHS = {
+    download: "M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4",
     screen: "M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm3 16h4",
     info: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zm0-6v-4m0-4h.01",
     code: "m16 18 6-6-6-6M8 6l-6 6 6 6",
@@ -468,11 +473,27 @@
       .pinn-demo-modal-card {
         width: min(520px, 100%);
         max-height: calc(100vh - 32px);
-        overflow-y: auto;
         padding: 22px 22px 20px;
         display: flex;
         flex-direction: column;
         gap: 14px;
+      }
+      .pinn-demo-modal-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        /* Leave room for focus rings inside the scrollport. */
+        margin: -4px;
+        padding: 4px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        display: grid;
+        grid-auto-rows: max-content;
+        gap: 14px;
+      }
+      .pinn-demo-modal-card .modal-actions .btn {
+        padding-inline: 10px;
+        gap: 5px;
+        font-size: 13px;
       }
       .pinn-demo-modal-lead {
         margin: 0;
@@ -557,6 +578,14 @@
         }
         .pinn-demo-link {
           min-height: 38px;
+        }
+        .pinn-demo-modal-card .modal-actions .btn {
+          flex: 1 1 0;
+          white-space: normal;
+          text-align: center;
+        }
+        .pinn-demo-modal-card .modal-actions .btn-primary {
+          flex-basis: 100%;
         }
         .pinn-demo-modal-backdrop {
           align-items: flex-end;
@@ -686,7 +715,7 @@
     const studioLink = document.createElement("a");
     studioLink.className = "btn";
     studioLink.href = BASE_PREFIX + "screen/";
-    studioLink.append(makeSvg(ICON_PATHS.screen, 16), document.createTextNode(tr("screenStudio")));
+    studioLink.append(makeSvg(ICON_PATHS.screen, 16), document.createTextNode(tr("studioBtn")));
 
     const enterBtn = document.createElement("button");
     enterBtn.type = "button";
@@ -694,8 +723,11 @@
     enterBtn.textContent = tr("enterBtn");
     enterBtn.addEventListener("click", closeAboutModal);
 
-    actions.append(studioLink, enterBtn);
-    card.append(head, lead, tips, comm, actions);
+    const body = document.createElement("div");
+    body.className = "pinn-demo-modal-body";
+    body.append(lead, tips, comm);
+    actions.append(studioLink, buildDownloadLink("btn", 16), enterBtn);
+    card.append(head, body, actions);
     backdrop.appendChild(card);
     modalRoot.appendChild(backdrop);
   }
@@ -703,6 +735,17 @@
   function openAboutModal() {
     modalOpen = true;
     renderAboutModalContent();
+  }
+
+  function buildDownloadLink(className, iconSize) {
+    const link = document.createElement("a");
+    link.className = className;
+    link.href = BASE_PREFIX + "download/";
+    const label = document.createElement("span");
+    label.dataset.demoI18n = "download";
+    label.textContent = tr("download");
+    link.append(makeSvg(ICON_PATHS.download, iconSize), label);
+    return link;
   }
 
   function buildSidebarStudioCta() {
@@ -822,7 +865,7 @@
     tmSpan.textContent = tr("trademarkLink");
     tmLink.append(makeSvg(ICON_PATHS.shield, 15), tmSpan);
 
-    links.append(screenLink, aboutBtn, repoLink, tmLink);
+    links.append(screenLink, buildDownloadLink("pinn-demo-link", 15), aboutBtn, repoLink, tmLink);
     footer.append(top, links);
     return footer;
   }
@@ -841,6 +884,11 @@
   }
 
   function ensureDemoChrome() {
+    const nav = document.querySelector(".sidebar-nav");
+    if (nav && !nav.querySelector(".pinn-demo-download")) {
+      nav.appendChild(buildDownloadLink("nav-item pinn-demo-download", 18));
+    }
+
     const sidebarFooter = document.querySelector(".sidebar-footer");
     if (sidebarFooter && !sidebarFooter.querySelector(".pinn-demo-sidebar-studio")) {
       sidebarFooter.insertBefore(buildSidebarStudioCta(), sidebarFooter.firstChild);

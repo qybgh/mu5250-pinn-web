@@ -195,7 +195,7 @@
       onClick: (e) => e.stopPropagation(),
     }, [
       head,
-      body,
+      el("div", { className: "modal-body" }, body),
       actions ? el("div", { className: "modal-actions" }, actions) : null,
     ]);
 
