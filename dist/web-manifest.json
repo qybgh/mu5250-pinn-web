@@ -3,7 +3,7 @@
   "license": "Apache-2.0",
   "base_path": "./",
   "file_count": 12,
-  "total_bytes": 1031843,
+  "total_bytes": 1032030,
   "files": [
     {
       "path": "_headers",
@@ -32,8 +32,8 @@
     },
     {
       "path": "download/index.html",
-      "bytes": 20242,
-      "sha256": "5fde5af2c1bcc582c933bc7c3bbff780f6831433cf44e2ca62600549ba124936"
+      "bytes": 20429,
+      "sha256": "093c5e480961f7a926bba160374ab009589d7a06a8697f0be34541ac08c99219"
     },
     {
       "path": "favicon.svg",

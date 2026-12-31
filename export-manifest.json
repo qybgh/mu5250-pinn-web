@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "base_path": "./",
   "file_count": 13,
-  "total_bytes": 1033840,
+  "total_bytes": 1034027,
   "files": [
     {
       "path": "_headers",
@@ -33,8 +33,8 @@
     },
     {
       "path": "download/index.html",
-      "bytes": 20242,
-      "sha256": "5fde5af2c1bcc582c933bc7c3bbff780f6831433cf44e2ca62600549ba124936"
+      "bytes": 20429,
+      "sha256": "093c5e480961f7a926bba160374ab009589d7a06a8697f0be34541ac08c99219"
     },
     {
       "path": "favicon.svg",
@@ -69,7 +69,7 @@
     {
       "path": "web-manifest.json",
       "bytes": 1997,
-      "sha256": "2f89efaeafcb72ad425c6c976f8d094a1bc85eefac83610845d0c73edbfce2f1"
+      "sha256": "a2d06faa2339fcc6c336bae036ad9a9646c7ad38c3b35d403e0801d4e65ad068"
     }
   ]
 }

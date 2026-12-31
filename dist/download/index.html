@@ -1,281 +1,111 @@
 <!doctype html>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<html lang="zh-CN">
+<html lang="zh-CN" data-material="liquid" data-wallpaper="glacier" data-polarity="dark" data-optics="css-specular" data-reduced-transparency="false">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title data-en="OpenWrt-PINN Installer Download">OpenWrt-PINN 安装器下载</title>
   <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <script src="../assets/boot-theme.e914061a.js"></script>
+  <link rel="stylesheet" href="../assets/pinn-app.965a8c2b.min.css" />
   <style>
-    :root {
-      color-scheme: light dark;
-      --ink: #171a1c;
-      --muted: #58636a;
-      --paper: #f6f8f9;
-      --card: #ffffff;
-      --card-hi: #f0f9fa;
-      --accent: #006c72;
-      --accent-hover: #00575c;
-      --accent-soft: rgba(0, 108, 114, 0.11);
-      --line: #dde3e7;
-      --line-hi: #006c72;
-      --shadow: 0 6px 24px rgba(14, 28, 34, 0.06);
-      --radius: 16px;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --ink: #edf1f3;
-        --muted: #9aa7b0;
-        --paper: #0f1315;
-        --card: #171d20;
-        --card-hi: #142529;
-        --accent: #5cd4d8;
-        --accent-hover: #7ce1e5;
-        --accent-soft: rgba(92, 212, 216, 0.14);
-        --line: #283238;
-        --line-hi: #5cd4d8;
-        --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: clamp(20px, 3vw, 36px) clamp(16px, 3vw, 28px) 48px;
-      font: 15px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      color: var(--ink);
-      background: var(--paper);
-      -webkit-font-smoothing: antialiased;
-    }
-    .wrap { max-width: 980px; margin: 0 auto; }
-    a { color: var(--accent); text-underline-offset: 0.2em; }
-    .topbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 24px;
-      font-size: 14px;
-    }
-    .lang-btn {
-      padding: 4px 12px;
-      font: inherit;
-      font-weight: 600;
-      color: var(--accent);
-      background: var(--accent-soft);
-      border: 1px solid transparent;
-      border-radius: 999px;
-      cursor: pointer;
-    }
-    .lang-btn:hover { border-color: currentColor; }
-    .topbar nav { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-    .hero {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: clamp(22px, 3.5vw, 34px);
-      box-shadow: var(--shadow);
-      margin-bottom: 22px;
-    }
-    .hero-head {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 10px;
-    }
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 4px 12px;
-      border-radius: 999px;
-      background: var(--accent-soft);
-      color: var(--accent);
-      font-size: 13px;
-      font-weight: 600;
-    }
-    h1 {
-      margin: 0;
-      font-size: clamp(24px, 3.4vw, 34px);
-      line-height: 1.2;
-      letter-spacing: -0.02em;
-    }
-    .subtitle {
-      margin: 8px 0 20px;
-      color: var(--muted);
-      max-width: 68ch;
-    }
-    .hero-cta {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 12px;
-    }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      padding: 11px 18px;
-      border-radius: 12px;
-      font-weight: 600;
-      font-size: 14px;
-      text-decoration: none;
-      border: 1px solid transparent;
-      cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-    }
-    .btn:active { transform: translateY(1px); }
-    .btn-primary {
-      background: var(--accent);
-      color: #ffffff;
-    }
-    @media (prefers-color-scheme: dark) {
-      .btn-primary { color: #091315; }
-    }
-    .btn-primary:hover { background: var(--accent-hover); }
-    .btn-ghost {
-      background: transparent;
-      color: var(--ink);
-      border-color: var(--line);
-    }
-    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
-    .hint {
-      font-size: 13px;
-      color: var(--muted);
-      margin-top: 12px;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 16px;
-      margin-bottom: 22px;
-    }
-    @media (max-width: 720px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      box-shadow: var(--shadow);
-    }
-    .card.recommended {
-      background: var(--card-hi);
-      border-color: var(--line-hi);
-    }
-    .card-top {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-    .card h2 {
-      margin: 0;
-      font-size: 17px;
-      line-height: 1.3;
-    }
-    .rec-tag {
-      display: none;
-      font-size: 12px;
-      font-weight: 600;
-      padding: 2px 9px;
-      border-radius: 999px;
-      background: var(--accent);
-      color: #ffffff;
-    }
-    @media (prefers-color-scheme: dark) {
-      .rec-tag { color: #091315; }
-    }
-    .card.recommended .rec-tag { display: inline-block; }
-    .meta {
-      font-size: 13px;
-      color: var(--muted);
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px 14px;
-    }
-    .card-actions {
-      margin-top: auto;
-      padding-top: 6px;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-    .card-actions .btn { padding: 8px 14px; font-size: 13px; }
-    .link-muted {
-      font-size: 13px;
-      color: var(--muted);
-      text-decoration: none;
-    }
-    .link-muted:hover { color: var(--accent); text-decoration: underline; }
-    .panel {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      padding: 18px 20px;
-      margin-bottom: 18px;
-    }
-    .panel h3 {
-      margin: 0 0 10px;
-      font-size: 15px;
-    }
-    .notes {
-      margin: 0;
-      white-space: pre-wrap;
-      font: 13.5px/1.65 system-ui, -apple-system, sans-serif;
-      color: var(--muted);
+    .wrap {
+      position: relative;
+      max-width: 1040px;
+      margin: auto;
+      padding: clamp(12px, 3vw, 28px) clamp(12px, 3vw, 24px) 48px;
       overflow-wrap: anywhere;
     }
-    .code-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      background: var(--paper);
-      border: 1px solid var(--line);
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12.5px;
-      overflow-x: auto;
+    a { color: var(--accent-text); text-underline-offset: 3px; }
+    .wrap .btn, .wrap .pill {
+      max-width: 100%;
+      white-space: normal;
+      text-align: center;
     }
-    footer {
-      margin-top: 24px;
-      padding-top: 16px;
-      border-top: 1px solid var(--line);
+    .wrap .btn { padding-block: 8px; }
+    .topbar, .topbar nav, .brand, .hero-head, .hero-cta, .card-top, .meta, .card-actions, footer {
       display: flex;
+      align-items: center;
       flex-wrap: wrap;
-      gap: 8px 22px;
-      font-size: 13px;
-      color: var(--muted);
+      gap: 10px 16px;
+    }
+    .wrap .topbar { padding: 8px 12px 8px 20px; margin-bottom: 20px; border-radius: var(--radius-pill); }
+    .topbar a, .link-muted, footer a { color: var(--text-secondary); text-decoration: none; font-size: 13px; }
+    .topbar a:hover, .link-muted:hover, footer a:hover { color: var(--accent-text); text-decoration: underline; }
+    .brand strong { font: 750 19px var(--font-display); letter-spacing: .04em; color: var(--text-primary); }
+    [data-polarity="light"] #sun, [data-polarity="dark"] #moon { display: none; }
+    .controls { display: flex; gap: 4px; }
+    .controls button { min-width: 44px; }
+    .hero, .grid, .panel { margin-bottom: 16px; }
+    .hero { padding: clamp(20px, 4vw, 40px); }
+    .hero-head, .card-top { justify-content: space-between; }
+    h1, h2, h3 { margin: 0; font-family: var(--font-display); line-height: 1.2; }
+    h1 { font-size: clamp(24px, 3.8vw, 38px); letter-spacing: -.025em; }
+    h2 { font-size: 18px; }
+    h3 { font-size: 16px; }
+    .subtitle { margin: 14px 0 24px; max-width: 72ch; font-size: 15px; line-height: 1.7; }
+    .subtitle, .meta, .hint, .notes, footer { color: var(--text-secondary); }
+    .meta, .hint, footer { font-size: 13px; }
+    .hint { margin: 0; line-height: 1.7; }
+    #statusHint { margin-top: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+    .card { display: flex; flex-direction: column; gap: 12px; padding: 22px; }
+    .card.recommended { border-color: var(--accent-border); background-image: linear-gradient(var(--accent-soft), transparent); }
+    .card:not(.recommended) .rec-tag, .panel[hidden] { display: none; }
+    .card-actions { margin-top: auto; padding-top: 8px; }
+    .meta { font-variant-numeric: tabular-nums; gap: 4px 14px; }
+    .notes { margin: 0; white-space: pre-wrap; font: 14px/1.7 var(--font-ui); }
+    .code-row, code { font: 12.5px/1.6 var(--font-mono); color: var(--text-primary); }
+    .code-row { padding: 12px; border-radius: var(--radius-sm); background: var(--surface-subtle); }
+    footer { padding: 8px 4px; }
+    footer span { margin-right: auto; }
+    @media (max-width: 820px) {
+      .wrap .topbar { position: relative; top: auto; border-radius: var(--radius-xl); padding: 10px 14px; gap: 6px; }
+      .brand { gap: 6px; min-height: 44px; max-width: calc(100% - 104px); }
+      .topbar nav { position: static; width: 100%; gap: 6px; }
+      .topbar nav a { flex: 1; text-align: center; padding-block: 6px; }
+      .controls { position: absolute; top: 10px; right: 14px; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 360px) {
+      .brand { flex-direction: column; align-items: flex-start; gap: 0; }
+    }
+    @media (max-width: 520px) {
+      .topbar nav a { font-size: 12px; }
+      .topbar nav a:first-child { flex: 0 0 auto; }
+      .card, .panel { padding: 16px; }
+      .hero-cta, .card-actions { gap: 6px; justify-content: center; }
+      .hero-cta .btn, .card-actions .btn { width: 100%; }
+      .link-muted { padding: 8px; }
     }
   </style>
 </head>
 <body>
+  <div class="pinn-backdrop" aria-hidden="true"></div>
+  <div class="pinn-scrim" aria-hidden="true"></div>
   <div class="wrap">
-    <header class="topbar">
-      <a href="../" data-en="← Back to demo">← 返回在线体验站</a>
+    <header class="topbar optic optic-topbar">
+      <a class="brand" href="../"><strong>PINN</strong><span data-en="← Back to Demo">← 返回体验站</span></a>
       <nav>
         <a href="https://pinn.luoran.cc/dl/sha256" id="topShaLink">SHA256SUMS</a>
         <a href="https://github.com/qybgh/mu5250-pinn-web/releases" id="topReleaseLink" rel="noopener">GitHub Releases</a>
         <a href="../trademark.html" data-en="Trademark notice">商标声明</a>
-        <button type="button" class="lang-btn" id="langToggle" aria-label="切换到英文" title="切换到英文">EN</button>
+        <div class="controls">
+          <button type="button" class="btn btn-ghost btn-icon" id="themeToggle" aria-label="切换到浅色模式">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+              <g id="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></g>
+              <path id="moon" d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/>
+            </svg>
+          </button>
+          <button type="button" class="btn btn-compact" id="langToggle" aria-label="切换到英文" title="切换到英文">EN</button>
+        </div>
       </nav>
     </header>
 
-    <section class="hero">
+    <section class="hero surface">
       <div class="hero-head">
         <h1 data-en="OpenWrt-PINN Installer">OpenWrt-PINN 安装器</h1>
-        <span class="badge" id="versionBadge">最新版本</span>
+        <span class="pill accent" id="versionBadge">最新版本</span>
       </div>
       <p class="subtitle" data-en="Install or recover your system with a standalone tool for Windows, macOS and Android. Official drivers and the protocol stack are built in. Downloads always point to the latest stable release and are served via CDN.">跨平台独立安装与救援工具，内置官方驱动与协议栈，零外部依赖。此页面固定指向最新正式版，经由 CDN 加速分发。</p>
       <div class="hero-cta">
@@ -286,10 +116,10 @@
     </section>
 
     <section class="grid" aria-label="下载平台列表">
-      <article class="card" data-platform="windows">
+      <article class="card surface" data-platform="windows">
         <div class="card-top">
           <h2>Windows (64-bit)</h2>
-          <span class="rec-tag" data-en="Recommended for you">当前系统推荐</span>
+          <span class="rec-tag pill accent" data-en="Recommended for you">当前系统推荐</span>
         </div>
         <div class="meta">
           <span data-en="x86_64 · Standalone .exe">x86_64 · 单文件 .exe</span>
@@ -301,10 +131,10 @@
         </div>
       </article>
 
-      <article class="card" data-platform="mac-arm64">
+      <article class="card surface" data-platform="mac-arm64">
         <div class="card-top">
           <h2>macOS (Apple Silicon)</h2>
-          <span class="rec-tag" data-en="Recommended for you">当前系统推荐</span>
+          <span class="rec-tag pill accent" data-en="Recommended for you">当前系统推荐</span>
         </div>
         <div class="meta">
           <span>M1 / M2 / M3 / M4 · .zip</span>
@@ -316,10 +146,10 @@
         </div>
       </article>
 
-      <article class="card" data-platform="mac-amd64">
+      <article class="card surface" data-platform="mac-amd64">
         <div class="card-top">
           <h2>macOS (Intel)</h2>
-          <span class="rec-tag" data-en="Recommended for you">当前系统推荐</span>
+          <span class="rec-tag pill accent" data-en="Recommended for you">当前系统推荐</span>
         </div>
         <div class="meta">
           <span>x86_64 · .zip</span>
@@ -331,10 +161,10 @@
         </div>
       </article>
 
-      <article class="card" data-platform="android">
+      <article class="card surface" data-platform="android">
         <div class="card-top">
           <h2>Android (ARM64)</h2>
-          <span class="rec-tag" data-en="Recommended for you">当前系统推荐</span>
+          <span class="rec-tag pill accent" data-en="Recommended for you">当前系统推荐</span>
         </div>
         <div class="meta">
           <span data-en="Direct USB-OTG connection · .apk">USB-OTG 原生直连 · .apk</span>
@@ -347,12 +177,12 @@
       </article>
     </section>
 
-    <section class="panel" id="notesPanel" hidden>
+    <section class="panel surface" id="notesPanel" hidden>
       <h3 data-en="Release notes">更新说明</h3>
       <pre class="notes" id="releaseNotes"></pre>
     </section>
 
-    <section class="panel">
+    <section class="panel surface">
       <h3 data-en="Permanent links and integrity checks">固定直链与完整性校验</h3>
       <div class="code-row">
         <span>https://pinn.luoran.cc/dl/{windows | mac-arm64 | mac-amd64 | android | sha256}</span>
@@ -379,6 +209,26 @@
           if (prefs && typeof prefs === "object" && !Array.isArray(prefs)) return prefs;
         } catch (_) {}
         return {};
+      }
+
+      var lightQuery = matchMedia("(prefers-color-scheme: light)");
+      var reducedQuery = matchMedia("(prefers-reduced-transparency: reduce)");
+      var themeToggle = document.getElementById("themeToggle");
+      var root = document.documentElement.dataset;
+
+      function applyTheme(prefs) {
+        root.material = ["liquid", "silk", "prism"].includes(prefs.material) ? prefs.material : "liquid";
+        root.wallpaper = ["glacier", "amber", "obsidian", "crimson", "mist"].includes(prefs.wallpaper)
+          ? prefs.wallpaper : "glacier";
+        root.polarity = prefs.polarity === "light" || (prefs.polarity === "system" && lightQuery.matches)
+          ? "light" : "dark";
+        root.reducedTransparency = prefs.reducedTransparency === true || reducedQuery.matches;
+      }
+
+      function savePrefs(patch) {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ ...readPrefs(), ...patch }));
+        } catch (_) {}
       }
 
       function savedLang() {
@@ -452,6 +302,11 @@
         labels.forEach(function (el) {
           el.textContent = en ? el.dataset.en : el.dataset.zh;
         });
+        var light = root.polarity === "light";
+        themeToggle.title = en
+          ? (light ? "Switch to dark mode" : "Switch to light mode")
+          : (light ? "切换到深色模式" : "切换到浅色模式");
+        themeToggle.setAttribute("aria-label", themeToggle.title);
         toggle.textContent = en ? "中文" : "EN";
         toggle.title = en ? "Switch to Chinese" : "切换到英文";
         toggle.setAttribute("aria-label", toggle.title);
@@ -488,16 +343,32 @@
 
       toggle.addEventListener("click", function () {
         lang = lang === "en" ? "zh-CN" : "en";
-        try {
-          localStorage.setItem(storageKey, JSON.stringify({ ...readPrefs(), lang: lang }));
-        } catch (_) {}
+        savePrefs({ lang: lang });
+        render();
+      });
+      themeToggle.addEventListener("click", function () {
+        root.polarity = root.polarity === "light" ? "dark" : "light";
+        savePrefs({ polarity: root.polarity });
         render();
       });
       window.addEventListener("storage", function (ev) {
-        if (ev.key !== storageKey) return;
-        lang = savedLang();
+        if (ev.key !== storageKey && ev.key !== null) return;
+        var prefs = readPrefs();
+        applyTheme(prefs);
+        lang = prefs.lang === "en" ? "en" : "zh-CN";
         render();
       });
+      lightQuery.addEventListener("change", function () {
+        var prefs = readPrefs();
+        if (prefs.polarity === "system") {
+          applyTheme(prefs);
+          render();
+        }
+      });
+      reducedQuery.addEventListener("change", function () {
+        root.reducedTransparency = readPrefs().reducedTransparency === true || reducedQuery.matches;
+      });
+      applyTheme(readPrefs());
       render();
 
       fetch(dlOrigin + "/dl/latest.json", { cache: "no-cache" })

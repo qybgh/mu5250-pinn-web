@@ -415,6 +415,13 @@ export async function buildDemoDist(
   const downloadDstDir = path.join(outDir, "download");
   await fsp.mkdir(downloadDstDir, { recursive: true });
   let downloadHtml = await fsp.readFile(path.join(rootDir, "demo/download.html"), "utf8");
+  const rootFromDownload = basePrefix === "./" ? "../" : basePrefix;
+  // Reuse the exact blocking script already emitted for the main page.
+  const bootThemeName = indexHtml.match(/src="[^"]*assets\/(boot-theme\.[^"/]+\.js)"/)?.[1];
+  if (bootThemeName) {
+    downloadHtml = downloadHtml.replace("../assets/boot-theme.js", `${rootFromDownload}assets/${bootThemeName}`);
+  }
+  downloadHtml = downloadHtml.replace("../assets/pinn-app.min.css", `${rootFromDownload}assets/${appCssName}`);
   if (basePrefix !== "./") {
     downloadHtml = downloadHtml.replaceAll('href="../', `href="${basePrefix}`);
   }
