@@ -411,6 +411,15 @@ export async function buildDemoDist(
   }
   await fsp.writeFile(path.join(outDir, "trademark.html"), trademarkHtml, "utf8");
 
+  // 5b. Copy demo/download.html -> <outDir>/download/index.html
+  const downloadDstDir = path.join(outDir, "download");
+  await fsp.mkdir(downloadDstDir, { recursive: true });
+  let downloadHtml = await fsp.readFile(path.join(rootDir, "demo/download.html"), "utf8");
+  if (basePrefix !== "./") {
+    downloadHtml = downloadHtml.replaceAll('href="../', `href="${basePrefix}`);
+  }
+  await fsp.writeFile(path.join(downloadDstDir, "index.html"), downloadHtml, "utf8");
+
   // 6. Write <outDir>/.nojekyll and <outDir>/_headers (CDN edge caching policy)
   await fsp.writeFile(path.join(outDir, ".nojekyll"), "", "utf8");
   const headersContent = [
@@ -424,6 +433,12 @@ export async function buildDemoDist(
     "  Cache-Control: public, max-age=60, s-maxage=600",
     "",
     "/screen/index.html",
+    "  Cache-Control: public, max-age=60, s-maxage=600",
+    "",
+    "/download/",
+    "  Cache-Control: public, max-age=60, s-maxage=600",
+    "",
+    "/download/index.html",
     "  Cache-Control: public, max-age=60, s-maxage=600",
     "",
     "/trademark",

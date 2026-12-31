@@ -1,0 +1,479 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OpenWrt-PINN 安装器下载 · Installer Download</title>
+  <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --ink: #171a1c;
+      --muted: #58636a;
+      --paper: #f6f8f9;
+      --card: #ffffff;
+      --card-hi: #f0f9fa;
+      --accent: #006c72;
+      --accent-hover: #00575c;
+      --accent-soft: rgba(0, 108, 114, 0.11);
+      --line: #dde3e7;
+      --line-hi: #006c72;
+      --shadow: 0 6px 24px rgba(14, 28, 34, 0.06);
+      --radius: 16px;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #edf1f3;
+        --muted: #9aa7b0;
+        --paper: #0f1315;
+        --card: #171d20;
+        --card-hi: #142529;
+        --accent: #5cd4d8;
+        --accent-hover: #7ce1e5;
+        --accent-soft: rgba(92, 212, 216, 0.14);
+        --line: #283238;
+        --line-hi: #5cd4d8;
+        --shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: clamp(20px, 3vw, 36px) clamp(16px, 3vw, 28px) 48px;
+      font: 15px/1.6 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+      -webkit-font-smoothing: antialiased;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    a { color: var(--accent); text-underline-offset: 0.2em; }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 24px;
+      font-size: 14px;
+    }
+    .topbar nav { display: flex; gap: 16px; flex-wrap: wrap; }
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: clamp(22px, 3.5vw, 34px);
+      box-shadow: var(--shadow);
+      margin-bottom: 22px;
+    }
+    .hero-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 4px 12px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(24px, 3.4vw, 34px);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .subtitle {
+      margin: 8px 0 20px;
+      color: var(--muted);
+      max-width: 68ch;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-weight: 600;
+      font-size: 14px;
+      text-decoration: none;
+      border: 1px solid transparent;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      .btn-primary { color: #091315; }
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-ghost {
+      background: transparent;
+      color: var(--ink);
+      border-color: var(--line);
+    }
+    .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+    .hint {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 12px;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin-bottom: 22px;
+    }
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: var(--shadow);
+    }
+    .card.recommended {
+      background: var(--card-hi);
+      border-color: var(--line-hi);
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 17px;
+      line-height: 1.3;
+    }
+    .rec-tag {
+      display: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+    }
+    @media (prefers-color-scheme: dark) {
+      .rec-tag { color: #091315; }
+    }
+    .card.recommended .rec-tag { display: inline-block; }
+    .meta {
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+    }
+    .card-actions {
+      margin-top: auto;
+      padding-top: 6px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .card-actions .btn { padding: 8px 14px; font-size: 13px; }
+    .link-muted {
+      font-size: 13px;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .link-muted:hover { color: var(--accent); text-decoration: underline; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    .panel h3 {
+      margin: 0 0 10px;
+      font-size: 15px;
+    }
+    .notes {
+      margin: 0;
+      white-space: pre-wrap;
+      font: 13.5px/1.65 system-ui, -apple-system, sans-serif;
+      color: var(--muted);
+      overflow-wrap: anywhere;
+    }
+    .code-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12.5px;
+      overflow-x: auto;
+    }
+    footer {
+      margin-top: 24px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 22px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <a href="../">← 返回在线体验站 / Back to demo</a>
+      <nav>
+        <a href="https://pinn.luoran.cc/dl/sha256" id="topShaLink">SHA256SUMS</a>
+        <a href="https://github.com/qybgh/mu5250-pinn-web/releases" id="topReleaseLink" rel="noopener">GitHub Releases</a>
+        <a href="../trademark.html">商标声明</a>
+      </nav>
+    </header>
+
+    <section class="hero">
+      <div class="hero-head">
+        <h1>OpenWrt-PINN 安装器</h1>
+        <span class="badge" id="versionBadge">最新版本 · Latest</span>
+      </div>
+      <p class="subtitle">
+        跨平台独立安装与救援工具，内置官方驱动与协议栈，零外部依赖。此页面固定指向最新正式版，经由 CDN 加速分发。
+      </p>
+      <div class="hero-cta">
+        <a class="btn btn-primary" id="heroBtn" href="https://pinn.luoran.cc/dl/windows">下载最新版本</a>
+        <a class="btn btn-ghost" id="heroShaBtn" href="https://pinn.luoran.cc/dl/sha256">校验 SHA-256</a>
+      </div>
+      <div class="hint" id="statusHint">正在获取最新版本信息…</div>
+    </section>
+
+    <section class="grid" aria-label="下载平台列表">
+      <article class="card" data-platform="windows">
+        <div class="card-top">
+          <h2>Windows (64-bit)</h2>
+          <span class="rec-tag">当前系统推荐</span>
+        </div>
+        <div class="meta">
+          <span>x86_64 · 单文件 .exe</span>
+          <span data-size="windows">自动匹配最新版</span>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" data-dl="windows" href="https://pinn.luoran.cc/dl/windows">CDN 加速下载</a>
+          <a class="link-muted" data-gh="windows" href="https://github.com/qybgh/mu5250-pinn-web/releases" rel="noopener">GitHub 备用直链</a>
+        </div>
+      </article>
+
+      <article class="card" data-platform="mac-arm64">
+        <div class="card-top">
+          <h2>macOS (Apple Silicon)</h2>
+          <span class="rec-tag">当前系统推荐</span>
+        </div>
+        <div class="meta">
+          <span>M1 / M2 / M3 / M4 · .zip</span>
+          <span data-size="mac-arm64">自动匹配最新版</span>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" data-dl="mac-arm64" href="https://pinn.luoran.cc/dl/mac-arm64">CDN 加速下载</a>
+          <a class="link-muted" data-gh="mac-arm64" href="https://github.com/qybgh/mu5250-pinn-web/releases" rel="noopener">GitHub 备用直链</a>
+        </div>
+      </article>
+
+      <article class="card" data-platform="mac-amd64">
+        <div class="card-top">
+          <h2>macOS (Intel)</h2>
+          <span class="rec-tag">当前系统推荐</span>
+        </div>
+        <div class="meta">
+          <span>x86_64 · .zip</span>
+          <span data-size="mac-amd64">自动匹配最新版</span>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" data-dl="mac-amd64" href="https://pinn.luoran.cc/dl/mac-amd64">CDN 加速下载</a>
+          <a class="link-muted" data-gh="mac-amd64" href="https://github.com/qybgh/mu5250-pinn-web/releases" rel="noopener">GitHub 备用直链</a>
+        </div>
+      </article>
+
+      <article class="card" data-platform="android">
+        <div class="card-top">
+          <h2>Android (ARM64)</h2>
+          <span class="rec-tag">当前系统推荐</span>
+        </div>
+        <div class="meta">
+          <span>USB-OTG 原生直连 · .apk</span>
+          <span data-size="android">自动匹配最新版</span>
+        </div>
+        <div class="card-actions">
+          <a class="btn btn-primary" data-dl="android" href="https://pinn.luoran.cc/dl/android">CDN 加速下载</a>
+          <a class="link-muted" data-gh="android" href="https://github.com/qybgh/mu5250-pinn-web/releases" rel="noopener">GitHub 备用直链</a>
+        </div>
+      </article>
+    </section>
+
+    <section class="panel" id="notesPanel" hidden>
+      <h3>更新说明 · Release Notes</h3>
+      <pre class="notes" id="releaseNotes"></pre>
+    </section>
+
+    <section class="panel">
+      <h3>固定直链与完整性校验</h3>
+      <div class="code-row">
+        <span>https://pinn.luoran.cc/dl/{windows | mac-arm64 | mac-amd64 | android | sha256}</span>
+      </div>
+      <p class="hint">
+        下载后可通过 <a href="https://pinn.luoran.cc/dl/sha256" id="inlineShaLink">SHA256SUMS</a> 核对文件指纹（macOS / Linux 使用 <code>shasum -a 256</code>，Windows 使用 <code>certutil -hashfile &lt;文件&gt; SHA256</code>）。
+      </p>
+    </section>
+
+    <footer>
+      <span>OpenWrt-PINN · LuoranYau</span>
+      <a href="https://github.com/qybgh/mu5250-pinn-web/issues" rel="noopener">问题反馈 / Issues</a>
+      <a href="https://pinn.luoran.cc">pinn.luoran.cc</a>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      "use strict";
+      var LABELS = {
+        windows: "下载 Windows 版 (.exe)",
+        "mac-arm64": "下载 macOS Apple Silicon 版 (.zip)",
+        "mac-amd64": "下载 macOS Intel 版 (.zip)",
+        android: "下载 Android 版 (.apk)",
+      };
+
+      function detectPlatform() {
+        var ua = navigator.userAgent || "";
+        var plat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+        if (/Android/i.test(ua)) return "android";
+        if (/Win/i.test(plat) || /Windows/i.test(ua)) return "windows";
+        if (/Mac/i.test(plat) || /Macintosh/i.test(ua)) {
+          try {
+            var canvas = document.createElement("canvas");
+            var gl = canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+            if (gl) {
+              var dbg = gl.getExtension("WEBGL_debug_renderer_info");
+              var renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+              if (/Intel/i.test(renderer)) return "mac-amd64";
+            }
+          } catch (_) {}
+          return "mac-arm64";
+        }
+        return "windows";
+      }
+
+      function formatBytes(bytes) {
+        var n = Number(bytes || 0);
+        if (!n || n <= 0) return "";
+        if (n < 1024 * 1024) return (n / 1024).toFixed(1) + " KB";
+        return (n / (1024 * 1024)).toFixed(1) + " MB";
+      }
+
+      function formatDate(iso) {
+        if (!iso) return "";
+        var d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return "";
+        return d.toISOString().slice(0, 10);
+      }
+
+      var isPrimaryOrigin =
+        location.hostname === "pinn.luoran.cc" ||
+        location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1";
+      var dlOrigin = isPrimaryOrigin ? "" : "https://pinn.luoran.cc";
+      var rec = detectPlatform();
+
+      var recCard = document.querySelector('.card[data-platform="' + rec + '"]');
+      if (recCard) recCard.classList.add("recommended");
+
+      var heroBtn = document.getElementById("heroBtn");
+      heroBtn.textContent = LABELS[rec] || "下载最新版本";
+      heroBtn.href = dlOrigin + "/dl/" + rec;
+
+      var statusHint = document.getElementById("statusHint");
+      var versionBadge = document.getElementById("versionBadge");
+
+      fetch(dlOrigin + "/dl/latest.json", { cache: "no-cache" })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          return r.json();
+        })
+        .then(function (data) {
+          var tag = data.tag || "";
+          var pubDate = formatDate(data.published_at);
+          if (tag) {
+            versionBadge.textContent = pubDate ? tag + " · " + pubDate : tag;
+          }
+          if (data.html_url) {
+            document.getElementById("topReleaseLink").href = data.html_url;
+          }
+          var platforms = data.platforms || {};
+          ["windows", "mac-arm64", "mac-amd64", "android"].forEach(function (key) {
+            var info = platforms[key];
+            if (!info) return;
+            var sizeEl = document.querySelector('[data-size="' + key + '"]');
+            if (sizeEl && info.size) {
+              sizeEl.textContent = formatBytes(info.size);
+            }
+            var dlEl = document.querySelector('[data-dl="' + key + '"]');
+            if (dlEl && info.url) {
+              dlEl.href = dlOrigin + info.url;
+            }
+            var ghEl = document.querySelector('[data-gh="' + key + '"]');
+            if (ghEl && info.github_url) {
+              ghEl.href = info.github_url;
+            }
+          });
+          if (platforms[rec] && platforms[rec].url) {
+            heroBtn.href = dlOrigin + platforms[rec].url;
+            var sz = formatBytes(platforms[rec].size);
+            if (sz) heroBtn.textContent = (LABELS[rec] || "下载最新版本") + " · " + sz;
+          }
+          if (platforms.sha256 && platforms.sha256.url) {
+            var shaHref = dlOrigin + platforms.sha256.url;
+            document.getElementById("topShaLink").href = shaHref;
+            document.getElementById("heroShaBtn").href = shaHref;
+            document.getElementById("inlineShaLink").href = shaHref;
+          }
+          if (data.body && data.body.trim()) {
+            document.getElementById("releaseNotes").textContent = data.body.trim();
+            document.getElementById("notesPanel").hidden = false;
+          }
+          statusHint.textContent =
+            "已同步最新发布版本 " + (tag || "") + "，所有按钮均指向同一版本与 SHA-256 校验清单。";
+        })
+        .catch(function () {
+          statusHint.textContent =
+            "固定下载链接已就绪；若尚未发布首个公开版本，可先前往 GitHub Releases 查看状态。";
+        });
+    })();
+  </script>
+</body>
+</html>

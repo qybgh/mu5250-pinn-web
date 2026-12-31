@@ -142,6 +142,7 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label, bootThemeSourc
     "trademark.html",
     "favicon.svg",
     "_headers",
+    "download/index.html",
     "screen/index.html",
     ...Object.values(bundles),
     "web-manifest.json",
@@ -189,7 +190,7 @@ function verifyHtmlLinksAndStructure(buildDir, basePrefix, label, bootThemeSourc
       }
     }
   }
-  checkCache(["/", "/index.html", "/screen/", "/screen/index.html"], "max-age=60, s-maxage=600");
+  checkCache(["/", "/index.html", "/screen/", "/screen/index.html", "/download/", "/download/index.html"], "max-age=60, s-maxage=600");
   checkCache(["/assets/*", `/${bundles.screenCss}`, `/${bundles.screenJs}`], "max-age=31536000, immutable");
   checkCache(["/trademark", "/trademark.html"], "max-age=300, s-maxage=3600");
   checkCache(["/favicon.svg"], "max-age=86400, s-maxage=604800");

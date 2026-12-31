@@ -2,13 +2,13 @@
   "schema_version": 1,
   "license": "Apache-2.0",
   "base_path": "./",
-  "file_count": 11,
-  "total_bytes": 1009682,
+  "file_count": 12,
+  "total_bytes": 1026069,
   "files": [
     {
       "path": "_headers",
-      "bytes": 683,
-      "sha256": "f75f2c8108c3ad4b797fd7e83549391e78037220b74f7c8dd2cea170d59fe55d"
+      "bytes": 817,
+      "sha256": "1227c78b30dc056258406b2c5e986d50308da21477c47cb43a989b2342d2e0e4"
     },
     {
       "path": ".nojekyll",
@@ -29,6 +29,11 @@
       "path": "assets/pinn-app.f9a5124d.min.css",
       "bytes": 58935,
       "sha256": "f9a5124d3f5a216ed3f26a0f4b9cef817e6b7407851580614e4cc7606d7ecfc1"
+    },
+    {
+      "path": "download/index.html",
+      "bytes": 16253,
+      "sha256": "6a943dd6e847afb1f3a2bd7b08d1200982b765801103ce0c362cefcf1aafb2f6"
     },
     {
       "path": "favicon.svg",
