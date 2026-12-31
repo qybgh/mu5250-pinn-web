@@ -1025,6 +1025,15 @@ html[data-material="prism"] .switch-input:checked + .switch-track {
   overflow-y: auto;
   overflow-x: hidden;
 }
+.modal-body .pill,
+.modal-body .btn {
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.modal-body .btn {
+  padding-block: 8px;
+}
 .modal-head {
   display: flex;
   align-items: center;
@@ -1471,6 +1480,7 @@ html[data-material="prism"] .switch-input:checked + .switch-track {
   }
   .modal-card {
     width: 100%;
+    padding: 20px 16px 18px;
     border-radius: var(--radius-xl) var(--radius-xl) 0 0;
     max-height: 88vh;
   }

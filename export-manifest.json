@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "base_path": "./",
   "file_count": 13,
-  "total_bytes": 1029706,
+  "total_bytes": 1029851,
   "files": [
     {
       "path": "_headers",
@@ -22,9 +22,9 @@
       "sha256": "e914061acdf8dfab7fcf29c50aaaf467781a4df7672637a2a85693e2b290525f"
     },
     {
-      "path": "assets/pinn-app.641fb004.min.css",
-      "bytes": 59053,
-      "sha256": "641fb00447b14e29ac953a1f641d347459f63b946b4675f562a8012aed9e083d"
+      "path": "assets/pinn-app.965a8c2b.min.css",
+      "bytes": 59198,
+      "sha256": "965a8c2b437cbdcf71babea2950a8b3c2ab965a63ff549c5c3f397f31388cea8"
     },
     {
       "path": "assets/pinn-app.fcde7b54.min.js",
@@ -44,7 +44,7 @@
     {
       "path": "index.html",
       "bytes": 2536,
-      "sha256": "aeebf6d6e36e2caf570f39f4cb44dc524e43a4888c9da674f1e6e0c5698cb3ed"
+      "sha256": "98d062737078b82aebf346edb00a313cfd520448e7bedda3794f7d74cfe8e71a"
     },
     {
       "path": "screen/index.html",
@@ -69,7 +69,7 @@
     {
       "path": "web-manifest.json",
       "bytes": 1997,
-      "sha256": "5070ef09453e8724857bc9fc0126b3fe94fa6ea09ac64f5572bdfa1f20a3b4ab"
+      "sha256": "432592f9d26ebeecc26f5905b2202998f146f9ecbe3f0992e72e7b26846297fe"
     }
   ]
 }
